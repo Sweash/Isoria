@@ -104,7 +104,7 @@ pub fn encounter(classes: Vec<u64>, player: u64) -> Battle {
 priv fn rotate_target(mut b: Battle, reverse: bool) {
     let count = b.units.len()
     let stride = if reverse { count - 1 } else { 1u64 }
-    let at = if b.selected < count { b.selected } else { count - stride }
+    let at = if b.selected < count { b.selected } else if reverse { 0u64 } else { count - 1 }
     for _ in 0..count {
         at = (at + stride) % count
         if b.units[at].hp > 0.0 { b.selected = at; return }

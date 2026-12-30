@@ -1,0 +1,48 @@
+namespace isoria
+
+// Validate the full record before applying it. A damaged or older file never
+// leaves the player with half of a control scheme.
+priv const PREFS: str = ".isoria-controls"
+
+priv fn load_controls(mut g:Game) needs { std.sys.Fs } {
+    let source = std.sys.Fs.read_text(PREFS) ?? ""
+    let values = source.trim().split(" ")
+    if values.len()!=16 || values[0]!="v1" { return }
+    let dead = std.num.parse_u64(values[1]) ?? 100
+    if dead>65 || dead%5!=0 { return }
+    let keys:Vec<u64> = []
+    for i in 2u64..16u64 {
+        let k = std.num.parse_u64(values[i]) ?? 0
+        if k<4 || k>=512 || keys.contains(k) { return }
+        keys.push(k)
+    }
+    g.keys = move keys
+    g.dead = dead
+}
+
+priv fn save_controls(g:Game) -> bool needs { std.sys.Fs } {
+    let data = "v1 ${g.dead}"
+    for k in g.keys { data.push(" $k") }
+    data.push("\n")
+    std.sys.write_text(PREFS,data) catch { std.sys.IoError { .. } => { return false } }
+    true
+}
+
+test "control settings round trip and reject partial or duplicate keys" {
+    provide { std.sys.MemFs } {
+        let g = new_game()
+        g.dead = 45
+        g.binding = 2
+        rebind(mut g,11)
+        assert save_controls(g)
+        let h = new_game()
+        load_controls(mut h)
+        assert h.keys[2]==11 && h.dead==45
+        std.sys.write_text(PREFS,"v1 10 5 5 5 5 5 5 5 5 5 5 5 5 5 5")?
+        load_controls(mut h)
+        assert h.keys[2]==11 && h.dead==45
+        std.sys.write_text(PREFS,"v1 0")?
+        load_controls(mut h)
+        assert h.dead==45
+    }
+}

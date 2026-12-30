@@ -153,6 +153,8 @@ priv fn decide(mut b: Battle, i: u64) {
             activate(mut b, i, 3, ally, false)
         } else if health < 0.65 && can_play(b.units[i], 2) {
             activate(mut b, i, 2, ally, false)
+        } else if !living(b,0) && health>=0.9 && can_play(b.units[i],0) && gap(b,i,m)<=b.units[i].data.reach {
+            activate(mut b,i,0,m,false)
         } else {
             b.units[i].action = "Watch"
         }
@@ -245,6 +247,7 @@ priv fn cool(mut u: Unit) {
     u.think = u.think.saturating_sub(1)
     u.flash = u.flash.saturating_sub(1)
     u.stun = u.stun.saturating_sub(1)
+    if u.stun==0 && u.action=="Stunned" { u.action = "Pursue" }
     u.spirit = u.spirit.saturating_sub(1)
     u.cast_anim = u.cast_anim.saturating_sub(1)
     u.power = u.power.saturating_sub(1)

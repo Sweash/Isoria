@@ -1,0 +1,200 @@
+namespace isoria
+
+priv fn right_text(mut p:Vec<u8>,x:i64,y:i64,text:str,face:u64,c:u64) {
+    label(mut p,x-width(text,face,0),y,text,face,c)
+}
+
+priv fn count_hp(value:f64) -> u64 {
+    if value<=0.0 { return 0 }
+    std.num.max(1u64,(value+0.5).to_u64())
+}
+
+priv fn party_frames(mut p:Vec<u8>,b:Battle,pad:Pad) {
+    for row in 0..4u64 {
+        let i = row_hero(row,b.player)
+        let u = b.units[i]
+        let r = frame_box(row)
+        let y = r.y.to_i64()
+        let chosen = b.selected==i
+        plaque(mut p,r,i==b.player || hit(pad,r))
+        if chosen { rect(mut p,19,y+4,4,56,JADE) }
+        let tint = if u.hp<=0.0 { ROSE } else if chosen { JADE } else if i==b.player { GOLD } else { PAPER }
+        portrait(mut p,u.class_id,24,y+10)
+        label(mut p,72,y+6,u.name,0,tint)
+        right_text(mut p,225,y+6,u.action,0,if u.action=="Hold cast" { GOLD } else { MIST })
+        meter(mut p,box_at(72,y+26,109,13),u.hp,u.max_hp,0xd6444d)
+        meter(mut p,box_at(72,y+43,109,11),u.mana,u.max_mana,0x3371e4)
+        right_text(mut p,225,y+22,"${count_hp(u.hp)}",0,0xffacab)
+        right_text(mut p,225,y+39,"${u.mana.to_u64()}",0,SKY)
+        if u.shield>0.0 { rect(mut p,73,y+26,u.shield.to_i64()*2,3,SKY) }
+        if u.hp<=0.0 { veil(mut p,21,y+5,210,54,0x100b1b,103) }
+    }
+}
+
+priv fn threat_order(m:Unit) -> [u64;4] {
+    let ids = [0u64,1,2,3]
+    for i in 1..4u64 {
+        let j = i
+        while j>0 && m.threat[ids[j-1]]<m.threat[i] {
+            ids[j] = ids[j-1]
+            j -= 1
+        }
+        ids[j] = i
+    }
+    ids
+}
+
+priv fn decimal(value:f64) -> str {
+    let mag = std.f64.abs(value)
+    let scale = if mag>=1000000.0 { 1000000.0 } else if mag>=10000.0 { 1000.0 } else { 1.0 }
+    let suffix = if scale==1.0 { "" } else if scale==1000.0 { "k" } else { "M" }
+    let n = (std.f64.min(mag,9999999999.0)*10.0/scale+0.5).to_u64()
+    "${n/10}.${n%10}$suffix"
+}
+
+priv fn aggro_visible(b:Battle) -> bool {
+    b.selected>=4 && living(b,b.selected)
+}
+
+priv fn aggro(mut p:Vec<u8>,g:Game) {
+    let b = g.battle
+    if !aggro_visible(b) { return }
+    let m = b.units[b.selected]
+    let r = box_at(1027,85,239,235)
+    plaque(mut p,r,g.inspecting)
+    center(mut p,1146,98,"AGGRO: ${m.name}",1,GOLD,0)
+    meter(mut p,box_at(1040,125,212,10),m.hp,m.max_hp,0xc84841)
+    label(mut p,1041,141,"Party",0,MIST)
+    right_text(mut p,1175,141,"Threat",0,MIST)
+    right_text(mut p,1231,141,"Delta",0,MIST)
+    let ids = threat_order(m)
+    let top = std.f64.max(1.0,m.threat[ids[0]])
+    for row in 0..4u64 {
+        let i = ids[row]
+        let y = 163+row.to_i64()*30
+        let actual = m.target==i
+        let c = if actual { GOLD } else { MIST }
+        let delta = if b.tick/60==g.changed_at/60 { 0.0 } else { m.delta[i] }
+        let sign = if delta<0.0 { "-" } else { "+" }
+        let dc = if delta<0.0 { ROSE } else if delta>0.0 { JADE } else { 0x879aafu64 }
+        let extent = (208.0*m.threat[i]/top).to_i64()
+        rect(mut p,1041,y+21,207,2,0x313947)
+        rect(mut p,1041,y+21,extent,2,role_color(i))
+        label(mut p,1041,y,b.units[i].name,0,c)
+        right_text(mut p,1170,y,decimal(m.threat[i]),0,c)
+        right_text(mut p,1224,y,"$sign${decimal(delta)}",0,dc)
+        if actual {
+            for j in 0i64..6 { rect(mut p,1227+j,y+9-j,1,j*2+1,GOLD) }
+            label(mut p,1235,y,"AT",0,GOLD)
+        }
+    }
+    center(mut p,1146,287,if m.engaged { "HP  ${count_hp(m.hp)} / ${count_hp(m.max_hp)}" } else { "Patrolling" },0,PAPER,0)
+}
+
+priv fn member_stats(mut p:Vec<u8>,b:Battle) {
+    if b.selected>=4 { return }
+    let u = b.units[b.selected]
+    plaque(mut p,box_at(17,307,218,156),false)
+    label(mut p,31,316,u.name,2,JADE)
+    right_text(mut p,220,326,role_text(b.selected),0,role_color(b.selected))
+    let d = u.data
+    label(mut p,32,356,"HP   ${count_hp(u.hp)} / ${count_hp(u.max_hp)}",0,ROSE)
+    label(mut p,32,379,"MP   ${u.mana.to_u64()} / ${u.max_mana.to_u64()}",0,SKY)
+    label(mut p,32,407,"STR   ${d.strength.to_u64()}",0,PAPER)
+    label(mut p,133,407,"AGI   ${d.agility.to_u64()}",0,PAPER)
+    label(mut p,32,430,"INT    ${d.intellect.to_u64()}",0,PAPER)
+    label(mut p,133,430,"WIS   ${d.wisdom.to_u64()}",0,PAPER)
+}
+
+priv fn mission(mut p:Vec<u8>,b:Battle,pad:Pad) {
+    let dead = 0u64
+    for i in 4..b.units.len() { if b.units[i].hp<=0.0 { dead+=1 } }
+    plaque(mut p,box_at(483,12,314,77),false)
+    center(mut p,640,20,"Hollow Court",2,PAPER,1)
+    center(mut p,640,56,"ENEMIES SLAIN    $dead / 6",0,GOLD,1)
+    for i in 0..3u64 {
+        let x = 512+i.to_i64()*13
+        let c = if b.units[4+i*2].hp<=0.0 && b.units[5+i*2].hp<=0.0 { JADE }
+            else if b.units[4+i*2].engaged || b.units[5+i*2].engaged { ROSE } else { BRASS }
+        diamond(mut p,x,37,4,c)
+        diamond(mut p,1280-x,37,4,c)
+    }
+    let r = pause_box()
+    plaque(mut p,r,hit(pad,r))
+    rect(mut p,1226,31,5,17,GOLD)
+    rect(mut p,1236,31,5,17,GOLD)
+}
+
+priv fn key_label(g:Game,i:u64,pad:Pad) -> str {
+    if !pad.controller { return key_name(g.keys[4+i]) }
+    let btn = key_name(512+i%4)
+    if i>=4 { "LB+$btn" } else { btn }
+}
+
+priv fn ability_bar(mut p:Vec<u8>,g:Game,pad:Pad) {
+    let b = g.battle
+    let u = b.units[b.player]
+    plaque(mut p,box_at(287,666,706,119),false)
+    for i in 0..8u64 {
+        let r = slot_box(i)
+        let x = r.x.to_i64()
+        let y = r.y.to_i64()
+        let s = ability(u.class_id,i)
+        let selected = g.hover_slot==i
+        let active = u.last_skill==i && u.cast_anim>0
+        let border = if selected || active { GOLD } else { 0x6a6270u64 }
+        if selected { fill(mut p,r,0x423629) }
+        rect(mut p,x+13,y+1,52,52,border)
+        skill_icon(mut p,s.kind,x+15,y+3)
+        if u.cds[i]>0 {
+            let ct = u.cds[i]
+            veil(mut p,x+15,y+3,48,(48*ct/s.cooldown).to_i64(),INK,209)
+            center(mut p,x+39,y+12,"${(ct+59)/60}",2,INK,0)
+            center(mut p,x+39,y+10,"${(ct+59)/60}",2,PAPER,0)
+        } else if u.mana<s.cost || u.hp<=0.0 {
+            veil(mut p,x+15,y+3,48,48,0x101521,172)
+        }
+        center(mut p,x+39,y+55,s.name,0,if u.mana<s.cost { ROSE } else { PAPER },0)
+        center(mut p,x+39,y+74,key_label(g,i,pad),0,GOLD,1)
+    }
+    if g.hover_slot<8 {
+        let s = ability(u.class_id,g.hover_slot)
+        plaque(mut p,box_at(382,589,516,70),false)
+        center(mut p,640,599,"${s.name}    /    ${s.cost.to_u64()} MP    /    ${s.cooldown/60}s cooldown",1,GOLD,0)
+        center(mut p,640,627,s.hint,1,PAPER,0)
+    } else {
+        let tip = if u.hp<=0.0 { "Fallen  -  watching companions" }
+            else if u.windup>0 { "Casting..." }
+            else if b.tick<b.notice_until { b.notice.clone() }
+            else if b.selected==NO_TARGET {
+                if g.who==0 && nearest_enemy(b,b.player,true)==NO_TARGET {
+                    "Select an enemy and taunt to pull"
+                } else { "Select a target to see details" }
+            } else { "" }
+        if !tip.is_empty() {
+            let w = width(tip,1,0)+44
+            veil(mut p,640-w/2,626,w,33,INK,234)
+            center(mut p,640,631,tip,1,if u.hp<=0.0 { ROSE } else { GOLD },0)
+        }
+    }
+    let a = if pad.controller { "L stick" } else { "${key_name(g.keys[0])}${key_name(g.keys[1])}${key_name(g.keys[2])}${key_name(g.keys[3])}" }
+    let z = if pad.controller { "RB" } else { key_name(g.keys[12]) }
+    let focus = if pad.controller { "LT" } else { key_name(g.keys[11]) }
+    let pause = if pad.controller { "Start" } else { key_name(g.keys[13]) }
+    right_text(mut p,129,704,a,0,GOLD)
+    label(mut p,145,704,"Move",0,MIST)
+    right_text(mut p,129,735,z,0,GOLD)
+    label(mut p,145,735,"Cycle target",0,MIST)
+    right_text(mut p,1113,704,"Hold $focus",0,GOLD)
+    label(mut p,1127,704,"Inspect",0,MIST)
+    right_text(mut p,1113,735,pause,0,GOLD)
+    label(mut p,1127,735,"Pause",0,MIST)
+}
+
+priv fn hud(mut p:Vec<u8>,g:Game,pad:Pad) {
+    mission(mut p,g.battle,pad)
+    party_frames(mut p,g.battle,pad)
+    member_stats(mut p,g.battle)
+    aggro(mut p,g)
+    ability_bar(mut p,g,pad)
+}

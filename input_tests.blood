@@ -1,0 +1,160 @@
+namespace isoria
+
+priv fn tap(mut g:Game,code:u64) {
+    let p = new_pad()
+    p.keys[code] = 6
+    input(mut g,p)
+}
+
+priv fn click_at(mut g:Game,x:i64,y:i64) {
+    let p = new_pad()
+    p.mx = x
+    p.my = y
+    p.click = true
+    input(mut g,p)
+}
+
+test "mouse changes companion class without changing control and confirms the party" {
+    let g = new_game()
+    click_at(mut g,card_x(1)+95,535)
+    assert g.classes[1]==1 && g.who==0
+    click_at(mut g,card_x(2),374)
+    click_at(mut g,604,670)
+    assert g.screen==.Playing && g.battle.player==2
+    assert g.battle.units[1].class_id==1 && g.battle.selected==NO_TARGET
+    assert row_hero(0,g.who)==2 && row_hero(1,g.who)==0 && row_hero(2,g.who)==1
+}
+
+test "gamepad selects a hybrid, targets, casts and pauses" {
+    let g = new_game()
+    tap(mut g,524)
+    tap(mut g,512)
+    assert g.battle.units[0].class_id==4 && g.screen==.Playing
+    for _ in 0..5u64 { tap(mut g,522) }
+    assert g.battle.selected==4
+    tap(mut g,513)
+    assert g.battle.units[4].engaged && g.battle.units[4].target==0
+    let p = new_pad()
+    p.keys[521] = 1
+    p.keys[514] = 3
+    g.battle.units[0].lockout = 0
+    input(mut g,p)
+    assert g.battle.units[1].power>0
+    tap(mut g,518)
+    assert g.screen==.Paused
+    tap(mut g,512)
+    assert g.screen==.Playing
+}
+
+test "click, clear and reverse target respect the camera and discard stale samples" {
+    let g = new_game()
+    start(mut g)
+    g.cam_x = 32.0
+    g.cam_y = 20.0
+    g.battle.units[4].threat[0] = 9.0
+    click_at(mut g,674,430)
+    assert g.battle.selected==4 && aggro_visible(g.battle)
+    assert g.battle.units[4].prior[0]==9.0
+    g.battle.units[4].threat[0] = 14.5
+    click_at(mut g,674,430)
+    assert g.battle.units[4].prior[0]==9.0
+    click_at(mut g,810,528)
+    assert g.battle.selected==NO_TARGET && !aggro_visible(g.battle)
+    let p = new_pad()
+    p.keys[225] = 1
+    p.keys[43] = 3
+    input(mut g,p)
+    assert g.battle.selected==9
+    click_at(mut g,130,100)
+    assert g.battle.selected==1 && !aggro_visible(g.battle)
+}
+
+test "held F inspects without spending skill eight, tap casts" {
+    let g = new_game()
+    start(mut g)
+    let p = new_pad()
+    p.keys[9] = 1
+    p.dt = 0.16
+    input(mut g,p)
+    input(mut g,p)
+    assert g.inspecting
+    p.keys[9] = 4
+    input(mut g,p)
+    assert g.battle.units[0].cds[7]==0
+    tap(mut g,9)
+    assert g.battle.units[0].cds[7]>0
+}
+
+test "pause freezes simulation, focus loss pauses and restart resets all timers" {
+    let g = new_game()
+    start(mut g)
+    let p = new_pad()
+    p.dt = 0.1
+    p.keys[7] = 1
+    input(mut g,p)
+    assert g.battle.tick==6 && g.battle.units[0].x>455.0
+    p.lost = true
+    input(mut g,p)
+    input(mut g,p)
+    assert g.screen==.Paused && g.battle.tick==6
+    tap(mut g,81)
+    tap(mut g,40)
+    assert g.screen==.Playing && g.battle.tick==0 && g.battle.units[0].x==455.0
+}
+
+test "both end screens support instant rematch or a new party" {
+    let g = new_game()
+    let p = new_pad()
+    p.dt = 0.02
+    for winner in [false,true] {
+        start(mut g)
+        for i in 0..10u64 {
+            if (i>=4)==winner { g.battle.units[i].hp = 0.0 }
+        }
+        input(mut g,p)
+        if winner { assert g.screen==.Victory } else { assert g.screen==.Wipe }
+        let frame = blank()
+        overlay(mut frame,g,p)
+        tap(mut g,40)
+        assert g.screen==.Playing && g.battle.units[0].hp==200.0 && g.battle.units[4].hp==150.0
+        tap(mut g,41)
+        click_at(mut g,620,470)
+        assert g.screen==.Company
+    }
+}
+
+test "rebound keys swap and the gamepad ignores small drift" {
+    let g = new_game()
+    g.binding = 1
+    rebind(mut g,7)
+    assert g.keys[1]==7 && g.keys[3]==4
+    start(mut g)
+    let p = new_pad()
+    p.lx = 0.15
+    p.dt = 0.1
+    input(mut g,p)
+    assert g.battle.units[0].x==455.0
+    p.keys[7] = 1
+    input(mut g,p)
+    assert g.battle.units[0].x<455.0
+}
+
+test "threat sort is stable at ties, spikes remain bounded" {
+    let b = encounter([0,2,3,5],0)
+    pull(mut b,4,0)
+    b.units[4].threat = [7.0,8.0,8.0,9.0]
+    let ids = threat_order(b.units[4])
+    assert ids[0]==3 && ids[1]==1 && ids[2]==2 && ids[3]==0
+    for _ in 0..1000u64 { taunt(mut b,4,0) }
+    assert b.units[4].target==0 && b.units[4].threat[0]==3000.0
+    assert decimal(13.45)=="13.5"
+}
+
+test "a surviving priest uses Smite after the front line falls" {
+    let b = encounter([0,2,3,5],1)
+    for i in [0u64,1,3] { b.units[i].hp = 0.0 }
+    b.units[2].x = 520.0
+    pull(mut b,4,2)
+    decide(mut b,2)
+    assert b.units[4].hp<b.units[4].max_hp
+}

@@ -235,7 +235,16 @@ priv fn play_input(mut g:Game,p:Pad,dt:f64) {
         let next = pick(g,p)
         if next==NO_TARGET || g.battle.units[next].hp>0.0 { g.battle.selected = next }
     }
-    if before!=g.battle.selected { g.changed_at = g.battle.tick }
+    if before!=g.battle.selected {
+        g.changed_at = g.battle.tick
+        if aggro_visible(g.battle) {
+            let m = g.battle.selected
+            for i in 0..4u64 {
+                g.battle.units[m].prior[i] = g.battle.units[m].threat[i]
+                g.battle.units[m].delta[i] = 0.0
+            }
+        }
+    }
     // A tap casts the eighth skill. Holding its key inspects instead.
     if down(p,g.keys[11]) { g.focus_time += dt }
     g.inspecting = g.focus_time>=0.25 || p.lt>0.5
@@ -255,10 +264,10 @@ priv fn play_input(mut g:Game,p:Pad,dt:f64) {
     if !down(p,g.keys[11]) { g.focus_time = 0.0 }
     let dx = axis_value(p.lx,g.dead)
     let dy = axis_value(p.ly,g.dead)
-    if down(p,g.keys[0]) || down(p,82) { dy -= 1.0 }
-    if down(p,g.keys[1]) || down(p,80) { dx -= 1.0 }
-    if down(p,g.keys[2]) || down(p,81) { dy += 1.0 }
-    if down(p,g.keys[3]) || down(p,79) { dx += 1.0 }
+    if down(p,g.keys[0]) || (down(p,82) && !g.keys.contains(82)) { dy -= 1.0 }
+    if down(p,g.keys[1]) || (down(p,80) && !g.keys.contains(80)) { dx -= 1.0 }
+    if down(p,g.keys[2]) || (down(p,81) && !g.keys.contains(81)) { dy += 1.0 }
+    if down(p,g.keys[3]) || (down(p,79) && !g.keys.contains(79)) { dx += 1.0 }
     if g.inspecting { dx = 0.0; dy = 0.0 }
     g.clock += dt*60.0
     while g.clock>=1.0 {

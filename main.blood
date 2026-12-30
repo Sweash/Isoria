@@ -6,14 +6,16 @@ priv fn draw(mut p:Vec<u8>,g:Game,pad:Pad,bg:Vec<u8>,arena:Vec<u8>) {
         company_view(mut p,g,pad)
     } else {
         world(mut p,g,arena)
+        hud(mut p,g,pad)
     }
     if g.screen==.Controls { control_view(mut p,g,pad) }
     else if g.screen!=.Playing && g.screen!=.Company { overlay(mut p,g,pad) }
 }
 
 pub fn main() -> u8 {
-    provide { Desktop } {
+    provide { Desktop, std.sys.SystemFs, std.sys.SystemStdio } {
         let g = new_game()
+        load_controls(mut g)
         let bg = landscape()
         menu_sky(mut bg)
         let arena = dungeon()
@@ -23,6 +25,10 @@ pub fn main() -> u8 {
         let pad = new_pad()
         while poll(mut pad) {
             input(mut g,pad)
+            if g.dirty {
+                if !save_controls(g) { std.sys.Stdio.eprintln("Controls changed for this session only. Settings file is not writable.") }
+                g.dirty = false
+            }
             if g.quit { break }
             draw(mut p,g,pad,bg,arena)
             present(p)
