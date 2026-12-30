@@ -1,0 +1,54 @@
+/// Bridge to the browser. JavaScript only sees a number for the running session
+/// and hands over the same input sample that the desktop host collects.
+namespace isoria.web
+
+struct Tab { pub session: isoria.Session, pub pad: isoria.Pad }
+
+@export("isoria_new") pub fn web_new() -> u64 {
+    std.hot.box_new(Tab { session: isoria.Session.new(), pad: isoria.new_pad() })
+}
+
+/// `sample` holds mouse x, y, dx, dy, click, drag, lost, controller, dt, left
+/// stick, right stick and left trigger. `keys` holds the edge bits per key.
+@export("isoria_frame") pub fn web_frame(handle: u64, sample: [f64], keys: [u8], mut out: [u8]) {
+    std.hot.with_box_mut<Tab, ()>(handle) { mut tab =>
+        tab.pad.mx = sample[0].to_i64()
+        tab.pad.my = sample[1].to_i64()
+        tab.pad.dx = sample[2].to_i64()
+        tab.pad.dy = sample[3].to_i64()
+        tab.pad.click = sample[4] > 0.5
+        tab.pad.drag = sample[5] > 0.5
+        tab.pad.lost = sample[6] > 0.5
+        tab.pad.controller = sample[7] > 0.5
+        tab.pad.dt = sample[8]
+        tab.pad.lx = sample[9]
+        tab.pad.ly = sample[10]
+        tab.pad.rx = sample[11]
+        tab.pad.ry = sample[12]
+        tab.pad.lt = sample[13]
+        let count = std.num.min(keys.len(), tab.pad.keys.len())
+        for index in 0..count { tab.pad.keys[index] = keys[index] }
+        tab.session.advance(tab.pad)
+        tab.session.stay_open()
+        tab.session.render(tab.pad)
+        // The picture is written byte by byte, because a callee may not take `out` from inside this block.
+        let picture = tab.session.pixels_view()
+        let size = std.num.min(picture.len(), out.len())
+        for index in 0..size { out[index] = picture[index] }
+    }
+}
+
+/// Changed control settings as text, 0 if there is nothing to store.
+@export("isoria_settings") pub fn web_settings(handle: u64, mut out: [u8]) -> u32 {
+    std.hot.with_box_mut<Tab, u32>(handle) { mut tab =>
+        let text = tab.session.take_controls()
+        let count = std.num.min(text.len(), out.len())
+        for index in 0..count { out[index] = text.byte(index) }
+        count.to_u32()
+    }
+}
+
+@export("isoria_restore") pub fn web_restore(handle: u64, saved: [u8]) {
+    let text = std.text.from_utf8_slice(saved) catch { std.Malformed { .. } => return }
+    std.hot.with_box_mut<Tab, ()>(handle) { mut tab => tab.session.restore_controls(text) }
+}

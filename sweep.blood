@@ -1,0 +1,140 @@
+/// Plays every composition with every hero as the player and prints balance figures.
+namespace isoria.sweep
+
+struct Tally {
+    pub games: u64 = 0, pub wins: u64 = 0, pub ticks: u64 = 0, pub deaths: u64 = 0
+    pub mob_time: u64 = 0, pub off_tank: u64 = 0, pub merged: u64 = 0, pub fought: u64 = 0
+    pub low: f64 = 0.0, pub interrupts: u64 = 0, pub dodged: u64 = 0
+    pub pull_hp: f64 = 0.0, pub pulls: u64 = 0, pub stuck: u64 = 0, pub flips: u64 = 0
+}
+
+fn distance(battle: isoria.Battle, first: u64, second: u64) -> f64 {
+    let across = battle.units[first].x - battle.units[second].x
+    let down = battle.units[first].y - battle.units[second].y
+    std.f64.sqrt(across * across + down * down)
+}
+
+fn nearest(battle: isoria.Battle, from: u64, engaged: bool) -> u64 {
+    let best: u64 = 99
+    let least = 1.0e9
+    for mob in 4..battle.units.len() {
+        if battle.units[mob].hp <= 0.0 || (engaged && !battle.units[mob].engaged) { continue }
+        let away = distance(battle, from, mob)
+        if away < least { least = away; best = mob }
+    }
+    best
+}
+
+// A plain player: stays in weapon range of the tank's enemy, uses skills in turn, never pulls early.
+fn steer(mut battle: isoria.Battle, tick: u64) -> (f64, f64) {
+    let me = battle.player
+    if battle.units[me].hp <= 0.0 { return (0.0, 0.0) }
+    let foe = nearest(battle, me, true)
+    if me != 0 && battle.units[0].hp > 0.0 && battle.units[battle.units[0].target % 10].engaged && battle.units[0].target >= 4 && battle.units[0].target < 10 { foe = battle.units[0].target }
+    if foe == 99 && (me == 0 || battle.units[0].hp <= 0.0) { foe = nearest(battle, me, false) }
+    battle.selected = foe
+    let goal = if foe < 10 { foe } else { 0 }
+    let away = distance(battle, me, goal)
+    let keep = battle.units[me].data.reach * 0.85
+    if tick % 12 == 0 && foe < 10 {
+        let slot = (tick / 12) % 8
+        isoria.cast(mut battle, slot)
+    }
+    if battle.units[me].windup > 0 { return (0.0, 0.0) }
+    if away > keep { return (battle.units[goal].x - battle.units[me].x, battle.units[goal].y - battle.units[me].y) }
+    (0.0, 0.0)
+}
+
+fn play(seed: u64, classes: Vec<u64>, who: u64, active: bool, mut tally: Tally) {
+    let battle = isoria.encounter(classes, who)
+    battle.selected = 99
+    battle.rng = std.rand.seeded(seed)
+    let lowest = 1.0
+    let was = [false; 3]
+    let last = [99u64; 10]
+    let spent: u64 = 0
+    for tick in 0..36000u64 {
+        let (across, down) = if active { steer(mut battle, tick) } else { (0.0f64, 0.0f64) }
+        isoria.step(mut battle, across, down)
+        spent = tick
+        for hero in 0..4u64 { lowest = std.f64.min(lowest, battle.units[hero].hp / battle.units[hero].max_hp) }
+        let groups: u64 = 0
+        for group in 0..3u64 {
+            let live = false
+            for mob in 4 + group * 2..6 + group * 2 {
+                if battle.units[mob].hp > 0.0 && battle.units[mob].engaged {
+                    live = true
+                    tally.mob_time += 1
+                    if battle.units[mob].target < 4 && (battle.units[battle.units[mob].target].data.roles & isoria.TANK) == 0 { tally.off_tank += 1 }
+                    if last[mob] != 99 && last[mob] != battle.units[mob].target { tally.flips += 1 }
+                    last[mob] = battle.units[mob].target
+                }
+            }
+            if live {
+                groups += 1
+                if !was[group] {
+                    was[group] = true
+                    if group > 0 {
+                        let total = 0.0
+                        for hero in 0..4u64 { total += battle.units[hero].hp / battle.units[hero].max_hp }
+                        tally.pull_hp += total / 4.0
+                        tally.pulls += 1
+                    }
+                }
+            }
+        }
+        if groups > 0 { tally.fought += 1 }
+        if groups > 1 { tally.merged += 1 }
+        if battle.outcome != 0 { break }
+    }
+    tally.games += 1
+    tally.low += lowest
+    for hero in 0..4u64 { tally.interrupts += battle.tally[hero].interrupts }
+    if battle.outcome == 1 { tally.wins += 1 }
+    if battle.outcome == 0 { tally.stuck += 1 }
+    tally.ticks += spent
+    for hero in 0..4u64 { if battle.units[hero].hp <= 0.0 { tally.deaths += 1 } }
+}
+
+fn percent(part: u64, whole: u64) -> u64 { if whole == 0 { 0 } else { part * 100 / whole } }
+
+fn show(name: str, tally: Tally) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let games = std.num.max(tally.games, 1)
+    let pull = if tally.pulls == 0 { 0u64 } else { (tally.pull_hp * 100.0 / tally.pulls.to_f64()).to_u64() }
+    std.sys.Stdio.write_out("$name: win ${percent(tally.wins, games)}% stuck ${tally.stuck} | ${tally.ticks / games / 60}s | deaths ${tally.deaths * 100 / games}/100 | off tank ${percent(tally.off_tank, tally.mob_time)}% | two groups ${percent(tally.merged, tally.fought)}% | party hp at pull 2 and 3: $pull% | target changes ${tally.flips / games} | weakest moment ${(tally.low * 100.0 / games.to_f64()).to_u64()}% | interrupts ${tally.interrupts / games}\n")?
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let fronts: Vec<u64> = [0, 4]
+    let damages: Vec<u64> = [2, 1, 5]
+    let healers: Vec<u64> = [3, 4, 6]
+    let supports: Vec<u64> = [5, 6, 3]
+    for active in [false, true] {
+        let all = Tally {}
+        for who in 0..4u64 {
+            let mine = Tally {}
+            for front in fronts { for damage in damages { for healer in healers { for support in supports {
+                for seed in 1..5u64 {
+                    play(seed, [front, damage, healer, support], who, active, mut mine)
+                    play(seed, [front, damage, healer, support], who, active, mut all)
+                }
+            } } } }
+            show("${if active { "active" } else { "idle" }} player in slot $who", mine)?
+        }
+        show("${if active { "active" } else { "idle" }} all", all)?
+        for healer in healers {
+            let mine = Tally {}
+            for front in fronts { for damage in damages { for support in supports {
+                for seed in 1..5u64 { play(seed, [front, damage, healer, support], 1, active, mut mine) }
+            } } }
+            show("  healer ${isoria.class_name(healer)}", mine)?
+        }
+        for front in fronts {
+            let mine = Tally {}
+            for healer in healers { for damage in damages { for support in supports {
+                for seed in 1..5u64 { play(seed, [front, damage, healer, support], 1, active, mut mine) }
+            } } }
+            show("  tank ${isoria.class_name(front)}", mine)?
+        }
+    }
+}
