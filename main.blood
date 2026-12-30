@@ -1,0 +1,32 @@
+namespace isoria
+
+priv fn draw(mut p:Vec<u8>,g:Game,pad:Pad,bg:Vec<u8>,arena:Vec<u8>) {
+    if g.screen==.Company || (g.screen==.Controls && g.back==.Company) {
+        p.copy_from_slice(0,bg,0,bg.len())
+        company_view(mut p,g,pad)
+    } else {
+        world(mut p,g,arena)
+    }
+    if g.screen==.Controls { control_view(mut p,g,pad) }
+    else if g.screen!=.Playing && g.screen!=.Company { overlay(mut p,g,pad) }
+}
+
+pub fn main() -> u8 {
+    provide { Desktop } {
+        let g = new_game()
+        let bg = landscape()
+        menu_sky(mut bg)
+        let arena = dungeon()
+        let p = blank()
+        if !open_window() { return 1 }
+        defer close_window()
+        let pad = new_pad()
+        while poll(mut pad) {
+            input(mut g,pad)
+            if g.quit { break }
+            draw(mut p,g,pad,bg,arena)
+            present(p)
+        }
+    }
+    0
+}

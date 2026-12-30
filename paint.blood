@@ -1,0 +1,182 @@
+namespace isoria
+
+// SDL presents this fixed size RGBA8 surface at the device's aspect-fit scale.
+// Geometry and hit testing share logical coordinates via ui.Rect.
+priv const INK: u64 = 0x0b121d
+priv const PAPER: u64 = 0xfff0cc
+priv const GOLD: u64 = 0xf2c474
+priv const BRASS: u64 = 0x9e7547
+priv const MIST: u64 = 0xb9c6c8
+priv const JADE: u64 = 0x74e5bb
+priv const ROSE: u64 = 0xff8980
+priv const SKY: u64 = 0x8acfff
+
+priv fn blank() -> Vec<u8> { Vec.filled(4096000, 255) }
+
+priv fn box_at(x:i64, y:i64, w:i64, h:i64) -> ui.Rect {
+    ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32())
+}
+
+priv fn color_at(a:u64, b:u64, fraction:f32) -> u64 {
+    let c = ui.Color.mix_srgb(ui.Color.from_rgb(a.to_u32(),1.0),ui.Color.from_rgb(b.to_u32(),1.0),fraction)
+    ui.linear_to_srgb_u8(c.r).to_u64()*65536 + ui.linear_to_srgb_u8(c.g).to_u64()*256 + ui.linear_to_srgb_u8(c.b).to_u64()
+}
+
+priv fn rect(mut p:Vec<u8>, x:i64, y:i64, w:i64, h:i64, c:u64) {
+    let left = std.num.max(0i64,x)
+    let top = std.num.max(0i64,y)
+    let right = std.num.min(1280i64,x+w)
+    let bottom = std.num.min(800i64,y+h)
+    if left >= right || top >= bottom { return }
+    let rgb = ui.rgb_bytes(c.to_u32())
+    for row in top..bottom {
+        let i = (row*5120+left*4).to_u64()
+        for _ in left..right {
+            p[i] = rgb[0]
+            p[i+1] = rgb[1]
+            p[i+2] = rgb[2]
+            i += 4
+        }
+    }
+}
+
+priv fn veil(mut p:Vec<u8>, x:i64, y:i64, w:i64, h:i64, c:u64, opacity:u64) {
+    let left = std.num.max(0i64,x)
+    let top = std.num.max(0i64,y)
+    let right = std.num.min(1280i64,x+w)
+    let bottom = std.num.min(800i64,y+h)
+    if left >= right || top >= bottom { return }
+    let rgb = ui.rgb_bytes(c.to_u32())
+    let a = std.num.min(256u64,opacity)
+    let inv = 256-a
+    let r = rgb[0].to_u64()*a
+    let g = rgb[1].to_u64()*a
+    let b = rgb[2].to_u64()*a
+    for row in top..bottom {
+        let i = (row*5120+left*4).to_u64()
+        for _ in left..right {
+            p[i] = ((p[i].to_u64()*inv+r)>>8).to_u8()
+            p[i+1] = ((p[i+1].to_u64()*inv+g)>>8).to_u8()
+            p[i+2] = ((p[i+2].to_u64()*inv+b)>>8).to_u8()
+            i += 4
+        }
+    }
+}
+
+priv fn fill(mut p:Vec<u8>, r:ui.Rect, c:u64) {
+    rect(mut p,r.x.to_i64(),r.y.to_i64(),r.w.to_i64(),r.h.to_i64(),c)
+}
+
+priv fn gradient(mut p:Vec<u8>, r:ui.Rect, a:u64, b:u64) {
+    for j in 0i64..r.h.to_i64() {
+        rect(mut p,r.x.to_i64(),r.y.to_i64()+j,r.w.to_i64(),1,color_at(a,b,j.to_f32()/r.h))
+    }
+}
+
+priv fn line(mut p:Vec<u8>, x:i64,y:i64,u:i64,v:i64,size:i64,c:u64) {
+    let dx = u-x
+    let dy = v-y
+    let n = std.num.max(std.num.max(dx,-dx),std.num.max(dy,-dy))
+    if n == 0 { rect(mut p,x,y,size,size,c); return }
+    for i in 0i64..=n {
+        rect(mut p,x+dx*i/n,y+dy*i/n,size,size,c)
+    }
+}
+
+priv fn diamond(mut p:Vec<u8>, x:i64,y:i64,r:i64,c:u64) {
+    for j in 0i64..=r {
+        rect(mut p,x-r+j,y-j,(r-j)*2+1,1,c)
+        rect(mut p,x-r+j,y+j,(r-j)*2+1,1,c)
+    }
+}
+
+priv fn oval(mut p:Vec<u8>, x:i64,y:i64,rx:i64,ry:i64,c:u64,alpha:u64) {
+    if ry < 1 { return }
+    for j in -ry..=ry {
+        let w = std.u64.isqrt(((ry*ry-j*j)*rx*rx).to_u64()).to_i64()/ry
+        veil(mut p,x-w,y+j,2*w+1,1,c,alpha)
+    }
+}
+
+priv fn ring(mut p:Vec<u8>,x:i64,y:i64,rx:i64,ry:i64,s:i64,c:u64) {
+    for i in 0i64..=rx {
+        let h = std.u64.isqrt(((rx*rx-i*i)*ry*ry).to_u64()).to_i64()/rx
+        for sign in [-1i64,1i64] {
+            rect(mut p,x+sign*i,y-h,s,s,c)
+            rect(mut p,x+sign*i,y+h,s,s,c)
+        }
+    }
+    for j in -ry..=ry {
+        let w = std.u64.isqrt(((ry*ry-j*j)*rx*rx).to_u64()).to_i64()/ry
+        rect(mut p,x-w,y+j,s,s,c)
+        rect(mut p,x+w,y+j,s,s,c)
+    }
+}
+
+priv fn glint(mut p:Vec<u8>, x:i64,y:i64,r:i64,c:u64) {
+    rect(mut p,x-r,y,r*2+1,1,c)
+    rect(mut p,x,y-r,1,2*r+1,c)
+    diamond(mut p,x,y,r/3,c)
+}
+
+// Font indices 0/1 body, 2 class names, 3/4/5 display. ASCII glyphs have
+// variable advance. Alpha comes from the embedded font coverage atlas.
+priv fn digits(s:str,at:u64,n:u64) -> u64 {
+    let v = 0u64
+    for j in at..at+n { v = v*10+s.byte(j).to_u64()-48 }
+    v
+}
+
+priv fn atlas(face:u64) -> str {
+    match face {
+        0 => GLYPH_0, 1 => GLYPH_1, 2 => GLYPH_2,
+        3 => GLYPH_3, 4 => GLYPH_4, _ => GLYPH_5
+    }
+}
+
+priv fn height(face:u64) -> i64 {
+    match face { 0 => 18, 1 => 22, 2 => 34, 3 => 27, 4 => 92, _ => 49 }
+}
+
+priv fn width(text:str,face:u64,tracking:i64) -> i64 {
+    let s = atlas(face)
+    let w = 0i64
+    for j in 0..text.len() {
+        let b = text.byte(j).to_u64()
+        if b >= 32 && b <= 126 { w += digits(s,(b-32)*10+8,2).to_i64()+tracking }
+    }
+    std.num.max(0i64,w-tracking)
+}
+
+priv fn lettering(mut p:Vec<u8>,x:i64,y:i64,text:str,face:u64,c:u64,tracking:i64) {
+    let s = atlas(face)
+    let h = height(face)
+    let cursor = x
+    for j in 0..text.len() {
+        let b = text.byte(j).to_u64()
+        if b < 32 || b > 126 { continue }
+        let base = (b-32)*10
+        let off = 950+digits(s,base,6)
+        let w = digits(s,base+6,2).to_i64()
+        for row in 0i64..h {
+            let at = off+(row*w).to_u64()
+            let ink = if face == 4 && c == GOLD {
+                if row < 48 { color_at(0xfff6d5,0xffdb92,row.to_f32()/48.0) }
+                else { color_at(0xd8924e,0xffedb5,(row-48).to_f32()/40.0) }
+            } else { c }
+            for i in 0i64..w {
+                let coverage = s.byte(at+i.to_u64()).to_u64()-65
+                if coverage > 0 { veil(mut p,cursor+i,y+row,1,1,ink,coverage*18) }
+            }
+        }
+        cursor += digits(s,base+8,2).to_i64()+tracking
+    }
+}
+
+priv fn label(mut p:Vec<u8>,x:i64,y:i64,text:str,face:u64,c:u64) {
+    lettering(mut p,x,y,text,face,c,0)
+}
+
+priv fn center(mut p:Vec<u8>,x:i64,y:i64,text:str,face:u64,c:u64,tracking:i64) {
+    lettering(mut p,x-width(text,face,tracking)/2,y,text,face,c,tracking)
+}

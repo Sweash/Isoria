@@ -1,0 +1,38 @@
+namespace isoria
+
+test "all portraits fit in 44px frames with no bleed" {
+    let p:Vec<u8> = Vec.filled(4096000, 0)
+    for id in 0..10u64 {
+        let start = 2+id*48
+        portrait(mut p,id,start.to_i64(),2)
+        let ink = 0u64
+        for row in 0..48u64 {
+            for col in 0..48u64 {
+                let idx = (row*1280+start-2+col)*4
+                if p[idx] != 0 {
+                    assert row >= 2 && row < 46
+                    assert col >= 2 && col < 46
+                    ink += 1
+                }
+            }
+        }
+        assert ink > 500
+    }
+}
+
+test "all costumes face eight directions and clip at the viewport boundary" {
+    let p:Vec<u8> = Vec.filled(4096000, 0)
+    for id in 0..10u64 {
+        for dx in -1i64..=1 {
+            for dy in -1i64..=1 {
+                if dx == 0 && dy == 0 { continue }
+                let x = 640+dx*638
+                let y = 400+dy*398
+                sprite(mut p,id,x,y,2,dx,dy,7,true,false)
+                sprite(mut p,id,x,y,2,dx,dy,21,true,true)
+            }
+        }
+    }
+    assert p[(398*1280+1)*4] != 0
+    assert p[(398*1280+1279)*4] != 0
+}

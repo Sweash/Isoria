@@ -1,0 +1,285 @@
+namespace isoria
+
+@derive(Copy, Eq)
+priv enum Scene { Company, Playing, Paused, Victory, Wipe, Controls }
+
+priv struct Game {
+    screen: Scene = .Company
+    back: Scene = .Company
+    classes: Vec<u64>
+    who: u64 = 0
+    battle: Battle
+    tick: u64 = 0
+    elapsed: f64 = 0.0
+    clock: f64 = 0.0
+    focus_time: f64 = 0.0
+    inspecting: bool = false
+    cam_x: f64 = 0.0
+    cam_y: f64 = 0.0
+    cursor: u64 = 0
+    binding: u64 = 99
+    keys: Vec<u64>
+    dead: u64 = 20
+    dirty: bool = false
+    quit: bool = false
+    changed_at: u64 = 0
+    hover_slot: u64 = 99
+    guide_slot: u64 = 0
+}
+
+priv fn defaults() -> Vec<u64> {
+    // Up, left, down, right, 1..4 Q E R F, target, pause.
+    [26,4,22,7,30,31,32,33,20,8,21,9,43,41]
+}
+
+priv fn new_game() -> Game {
+    let classes: Vec<u64> = [0,2,3,5]
+    Game { battle: encounter(classes,0), classes: move classes, keys: defaults() }
+}
+
+priv fn options(role:u64) -> Vec<u64> {
+    match role {
+        0 => [0,4], 1 => [2,1,5], 2 => [3,4,6], _ => [5,6,3]
+    }
+}
+
+priv fn change_class(mut g:Game,i:u64,back:bool) {
+    let list = options(i)
+    for k in 0..list.len() {
+        if list[k]==g.classes[i] {
+            let advance = if back { list.len()-1 } else { 1u64 }
+            g.classes[i] = list[(k+advance)%list.len()]
+            return
+        }
+    }
+}
+
+priv fn start(mut g:Game) {
+    g.battle = encounter(g.classes,g.who)
+    g.battle.selected = NO_TARGET
+    g.screen = .Playing
+    g.cursor = 0
+    g.clock = 0.0
+    g.cam_x = 0.0
+    g.cam_y = 0.0
+    g.focus_time = 0.0
+    g.inspecting = false
+    g.changed_at = 0
+    g.hover_slot = 99
+    g.guide_slot = 0
+}
+
+priv fn hit(p:Pad,r:ui.Rect) -> bool { r.contains(p.mx.to_f32(),p.my.to_f32()) }
+
+priv fn card_x(i:u64) -> i64 { 247+i.to_i64()*262 }
+priv fn card(i:u64) -> ui.Rect { box_at(card_x(i)-120,257,240,324) }
+priv fn launch_box() -> ui.Rect { box_at(471,643,338,65) }
+priv fn settings_box() -> ui.Rect { box_at(1197,28,52,48) }
+priv fn arrow_box(i:u64,dir:i64) -> ui.Rect { box_at(card_x(i)+dir*95-22,510,44,58) }
+priv fn pause_box() -> ui.Rect { box_at(1207,18,53,43) }
+priv fn frame_box(i:u64) -> ui.Rect { box_at(16,18+i.to_i64()*68,220,64) }
+priv fn slot_box(i:u64) -> ui.Rect { box_at(304+i.to_i64()*84,678,78,94) }
+priv fn menu_box(i:u64) -> ui.Rect { box_at(466,329+i.to_i64()*62,348,49) }
+priv fn bind_box(i:u64) -> ui.Rect { box_at(348+(i/7).to_i64()*304,214+(i%7).to_i64()*48,280,42) }
+priv fn dead_box(dir:i64) -> ui.Rect { box_at(752+dir*94,569,44,38) }
+priv fn done_box() -> ui.Rect { box_at(660,638,246,52) }
+priv fn reset_box() -> ui.Rect { box_at(372,638,246,52) }
+
+priv fn row_hero(row:u64,who:u64) -> u64 {
+    if row==0 { who } else if row<=who { row-1 } else { row }
+}
+
+priv fn confirm(p:Pad) -> bool { pressed(p,40) || pressed(p,512) || pressed(p,44) }
+priv fn go_left(p:Pad) -> bool { pressed(p,80) || pressed(p,525) }
+priv fn go_right(p:Pad) -> bool { pressed(p,79) || pressed(p,526) }
+priv fn go_up(p:Pad) -> bool { pressed(p,82) || pressed(p,523) }
+priv fn go_down(p:Pad) -> bool { pressed(p,81) || pressed(p,524) }
+
+priv fn controls(mut g:Game) {
+    g.back = g.screen
+    g.screen = .Controls
+    g.binding = 99
+    g.cursor = 0
+}
+
+priv fn company_input(mut g:Game,p:Pad) {
+    if pressed(p,41) || pressed(p,516) || pressed(p,521) || (p.click && hit(p,settings_box())) {
+        controls(mut g)
+        return
+    }
+    if go_left(p) { g.who = (g.who+3)%4 }
+    if go_right(p) || pressed(p,43) { g.who = (g.who+1)%4 }
+    let who = g.who
+    if go_up(p) { change_class(mut g,who,true) }
+    if go_down(p) { change_class(mut g,who,false) }
+    if confirm(p) || pressed(p,518) || (p.click && hit(p,launch_box())) {
+        start(mut g)
+        return
+    }
+    if p.click {
+        for i in 0..4u64 {
+            if hit(p,arrow_box(i,-1)) { change_class(mut g,i,true) }
+            else if hit(p,arrow_box(i,1)) { change_class(mut g,i,false) }
+            else if hit(p,card(i)) { g.who = i }
+        }
+    }
+}
+
+priv fn rebind(mut g:Game,k:u64) {
+    for i in 0..g.keys.len() {
+        if g.keys[i]==k { g.keys[i] = g.keys[g.binding] }
+    }
+    g.keys[g.binding] = k
+    g.binding = 99
+    g.dirty = true
+}
+
+priv fn control_input(mut g:Game,p:Pad) {
+    if g.binding<14 {
+        let k = first_pressed(p)
+        if p.click || pressed(p,513) { g.binding = 99 }
+        else if k>0 { rebind(mut g,k) }
+        return
+    }
+    if pressed(p,41) || pressed(p,513) || confirm(p) || (p.click && hit(p,done_box())) {
+        g.screen = g.back
+        g.cursor = 0
+        return
+    }
+    if pressed(p,515) || (p.click && hit(p,reset_box())) {
+        g.keys = defaults()
+        g.dead = 20
+        g.dirty = true
+    }
+    if go_left(p) || (p.click && hit(p,dead_box(-1))) {
+        if g.dead>=5 { g.dead -= 5; g.dirty = true }
+    }
+    if go_right(p) || (p.click && hit(p,dead_box(1))) {
+        if g.dead<65 { g.dead += 5; g.dirty = true }
+    }
+    if p.click {
+        for i in 0..14u64 { if hit(p,bind_box(i)) { g.binding = i } }
+    }
+}
+
+priv fn overlay_input(mut g:Game,p:Pad) {
+    let paused = g.screen==.Paused
+    let count = if paused { 5u64 } else { 3u64 }
+    if pressed(p,513) || pressed(p,g.keys[13]) || pressed(p,518) {
+        g.screen = if paused { .Playing } else { .Company }
+        g.cursor = 0
+        return
+    }
+    if go_up(p) { g.cursor = (g.cursor+count-1)%count }
+    if go_down(p) { g.cursor = (g.cursor+1)%count }
+    let chosen = if confirm(p) { g.cursor } else { 99u64 }
+    if p.click {
+        for i in 0..count { if hit(p,menu_box(i)) { chosen = i } }
+    }
+    if chosen>=count { return }
+    g.cursor = 0
+    if chosen==count-1 { g.quit = true }
+    else if paused && chosen==0 { g.screen = .Playing }
+    else if paused && chosen==3 { controls(mut g) }
+    else if chosen==0 || (paused && chosen==1) { start(mut g) }
+    else { g.screen = .Company }
+}
+
+priv fn axis_value(v:f64,dead:u64) -> f64 {
+    if std.f64.abs(v)<dead.to_f64()/100.0 { 0.0 } else { v }
+}
+
+priv fn pick(g:Game,p:Pad) -> u64 {
+    for row in 0..4u64 {
+        if hit(p,frame_box(row)) { return row_hero(row,g.who) }
+    }
+    let best = NO_TARGET
+    let distance = 1.0e6
+    for i in 0..g.battle.units.len() {
+        let u = g.battle.units[i]
+        let x = p.mx.to_f64()-g.cam_x-u.x
+        let y = p.my.to_f64()-g.cam_y-u.y+34.0
+        let d = x*x+y*y*0.5
+        if u.hp>0.0 && std.f64.abs(x)<32.0 && y>=-53.0 && y<47.0 && d<distance {
+            distance = d
+            best = i
+        }
+    }
+    best
+}
+
+priv fn play_input(mut g:Game,p:Pad,dt:f64) {
+    if pressed(p,g.keys[13]) || p.lost || pressed(p,518) || (p.click && hit(p,pause_box())) {
+        g.screen = .Paused
+        g.cursor = 0
+        g.focus_time = 0.0
+        g.inspecting = false
+        return
+    }
+    if p.drag {
+        g.cam_x += p.dx.to_f64()
+        g.cam_y += p.dy.to_f64()
+    }
+    g.cam_x = std.f64.clamp(g.cam_x-axis_value(p.rx,g.dead)*dt*180.0,-52.0,52.0)
+    g.cam_y = std.f64.clamp(g.cam_y-axis_value(p.ry,g.dead)*dt*180.0,-36.0,36.0)
+    let before = g.battle.selected
+    if pressed(p,g.keys[12]) || pressed(p,522) {
+        if down(p,225) || down(p,229) || down(p,521) { cycle_back(mut g.battle) }
+        else { cycle_target(mut g.battle) }
+    }
+    g.hover_slot = 99
+    for i in 0..8u64 {
+        if hit(p,slot_box(i)) { g.hover_slot = i }
+    }
+    if p.click && g.hover_slot==99 {
+        let next = pick(g,p)
+        if next==NO_TARGET || g.battle.units[next].hp>0.0 { g.battle.selected = next }
+    }
+    if before!=g.battle.selected { g.changed_at = g.battle.tick }
+    // A tap casts the eighth skill. Holding its key inspects instead.
+    if down(p,g.keys[11]) { g.focus_time += dt }
+    g.inspecting = g.focus_time>=0.25 || p.lt>0.5
+    if g.inspecting {
+        if go_left(p) { g.guide_slot = (g.guide_slot+7)%8 }
+        if go_right(p) { g.guide_slot = (g.guide_slot+1)%8 }
+        g.hover_slot = g.guide_slot
+    }
+    for i in 0..8u64 {
+        let key = if i==7 { released(p,g.keys[11]) && g.focus_time<0.25 } else { pressed(p,g.keys[4+i]) }
+        let controller = pressed(p,512+i%4) && (i>=4)==down(p,521)
+        if key || controller || (p.click && g.hover_slot==i && !g.inspecting) {
+            g.guide_slot = i
+            cast(mut g.battle,i)
+        }
+    }
+    if !down(p,g.keys[11]) { g.focus_time = 0.0 }
+    let dx = axis_value(p.lx,g.dead)
+    let dy = axis_value(p.ly,g.dead)
+    if down(p,g.keys[0]) || down(p,82) { dy -= 1.0 }
+    if down(p,g.keys[1]) || down(p,80) { dx -= 1.0 }
+    if down(p,g.keys[2]) || down(p,81) { dy += 1.0 }
+    if down(p,g.keys[3]) || down(p,79) { dx += 1.0 }
+    if g.inspecting { dx = 0.0; dy = 0.0 }
+    g.clock += dt*60.0
+    while g.clock>=1.0 {
+        step(mut g.battle,dx,dy)
+        g.clock -= 1.0
+        if g.battle.outcome!=0 {
+            g.screen = if g.battle.outcome==1 { .Victory } else { .Wipe }
+            g.cursor = 0
+            break
+        }
+    }
+}
+
+priv fn input(mut g:Game,p:Pad) {
+    let dt = std.f64.clamp(p.dt,0.0,0.2)
+    g.elapsed += dt
+    g.tick = (g.elapsed*60.0).to_u64()
+    match g.screen {
+        .Company => company_input(mut g,p)
+        .Playing => play_input(mut g,p,dt)
+        .Controls => control_input(mut g,p)
+        _ => overlay_input(mut g,p)
+    }
+}

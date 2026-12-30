@@ -1,0 +1,108 @@
+namespace isoria
+
+/// Native window access belongs to the main thread. The simulation never needs
+/// this service. Tests can pass a Pad directly to the input mapper.
+pub extern service Desktop {
+    fn open() -> bool = "isoria_open"
+    fn close() = "isoria_close"
+    fn poll(mut sample: NativeSample, mut keys: [u8]) -> bool = "isoria_poll"
+    fn present(pixels: [u8]) = "isoria_present"
+}
+
+@repr(C)
+pub struct NativeSample {
+    pub mx: i64, pub my: i64, pub dx: i64, pub dy: i64
+    pub click: bool, pub drag: bool, pub lost: bool, pub controller: bool
+    pub dt: f64, pub lx: f64, pub ly: f64, pub rx: f64, pub ry: f64, pub lt: f64
+}
+
+pub struct Pad {
+    pub mx: i64, pub my: i64, pub dx: i64, pub dy: i64
+    pub click: bool, pub drag: bool, pub lost: bool, pub controller: bool
+    pub dt: f64, pub lx: f64, pub ly: f64, pub rx: f64, pub ry: f64, pub lt: f64
+    pub keys: Vec<u8>
+}
+
+pub fn new_pad() -> Pad {
+    Pad {
+        mx: -1, my: -1, dx: 0, dy: 0, click: false, drag: false, lost: false, controller: false,
+        dt: 0.0, lx: 0.0, ly: 0.0, rx: 0.0, ry: 0.0, lt: 0.0, keys: Vec.filled(533, 0)
+    }
+}
+
+pub fn open_window() -> bool needs { Desktop } { Desktop.open() }
+pub fn close_window() needs { Desktop } { Desktop.close() }
+pub fn present(pixels: [u8]) needs { Desktop } { Desktop.present(pixels) }
+
+pub fn poll(mut p: Pad) -> bool needs { Desktop } {
+    let s = NativeSample {
+        mx: -1, my: -1, dx: 0, dy: 0, click: false, drag: false, lost: false, controller: false,
+        dt: 0.0, lx: 0.0, ly: 0.0, rx: 0.0, ry: 0.0, lt: 0.0
+    }
+    if !Desktop.poll(mut s, mut p.keys) { return false }
+    p.mx = s.mx
+    p.my = s.my
+    p.dx = s.dx
+    p.dy = s.dy
+    p.click = s.click
+    p.drag = s.drag
+    p.lost = s.lost
+    p.controller = s.controller
+    p.dt = s.dt
+    p.lx = s.lx
+    p.ly = s.ly
+    p.rx = s.rx
+    p.ry = s.ry
+    p.lt = s.lt
+    true
+}
+
+// SDL scancodes [0,512), then controller buttons. Edge bits are latched so
+// even a short tap wholly inside one frame registers both press and release.
+pub fn down(p: Pad, code: u64) -> bool {
+    code < p.keys.len() && p.keys[code] & 1 != 0
+}
+
+pub fn pressed(p: Pad, code: u64) -> bool {
+    code < p.keys.len() && p.keys[code] & 2 != 0
+}
+
+pub fn released(p: Pad, code: u64) -> bool {
+    code < p.keys.len() && p.keys[code] & 4 != 0
+}
+
+pub fn first_pressed(p: Pad) -> u64 {
+    for code in 4u64..512u64 {
+        if pressed(p, code) { return code }
+    }
+    0
+}
+
+pub fn key_name(code: u64) -> str {
+    if code >= 4 && code <= 39 {
+        let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"
+        return letters[code - 4..code - 3].clone()
+    }
+    if code >= 58 && code <= 69 { return "F${code - 57}" }
+    if code >= 89 && code <= 97 { return "KP${code - 88}" }
+    match code {
+        40 => "Enter", 41 => "Esc", 42 => "Bksp", 43 => "Tab", 44 => "Space",
+        45 => "-", 46 => "=", 47 => "[", 48 => "]", 49 => "\\", 51 => ";",
+        52 => "'", 53 => "`", 54 => ",", 55 => ".", 56 => "/", 57 => "Caps",
+        73 => "Ins", 74 => "Home", 75 => "PgUp", 76 => "Del", 77 => "End", 78 => "PgDn",
+        79 => "Right", 80 => "Left", 81 => "Down", 82 => "Up", 98 => "KP0",
+        224 => "LCtrl", 225 => "Shift", 226 => "LAlt", 228 => "RCtrl", 229 => "RShft", 230 => "RAlt",
+        512 => "A", 513 => "B", 514 => "X", 515 => "Y", 516 => "Back", 518 => "Start",
+        521 => "LB", 522 => "RB", _ => "K$code"
+    }
+}
+
+test "a quick keyboard tap and gamepad input occupy different keys" {
+    let p = new_pad()
+    p.keys[9] = 6
+    p.keys[512] = 3
+    assert first_pressed(p) == 9 && key_name(9) == "F"
+    assert pressed(p, 9) && released(p, 9) && !down(p, 9)
+    assert down(p, 512) && pressed(p, 512) && !released(p, 512)
+    assert !down(p, 5000) && key_name(29) == "Z" && key_name(39) == "0"
+}

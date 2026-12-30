@@ -1,0 +1,510 @@
+namespace isoria
+
+// Each mask has a solid base. The turned face, visor and hair are
+// layered over it. The same head art is used for the party portraits.
+priv fn head(mut p:Vec<u8>,d:Doll) {
+    let s = d.side
+    let y = d.lift - 30
+    match d.id {
+        0 => {
+            stamp(mut p,d,-9,y,"""
+......kkkkkk......
+....kkhhhhsskk....
+...kwhhhhssmsmk...
+..kwhhhhhssmmnmk..
+..khhhssmmsmmnnk..
+.kshssmmsmmnmnnnk.
+.kssmmnnsmmnnnnmk.
+.kmnnnmmsmmnmmnnk.
+.khsshhshhssmmnnk.
+.kkmhssssssmmmnnk.
+.kmnkmmssssmmnnmk.
+.khsnkmssmmmnnnmk.
+..ksmnnksmmnnnmk..
+..kmmnmnknnnmmnk..
+...knnnsmmmnmnk...
+....kknnnnnnkk....
+......kkkkkk......
+""")
+            if !d.back {
+                stamp(mut p,d,-6+s,y+3,"""
+.....ksk.....
+.....khk.....
+.....khk.....
+gggooyyggoobb
+kkkbbggbbkkkk
+nkkkkookkkknm
+nccckoskcctnm
+mknnkhsknnknn
+mhsskhskssmnk
+ksmmkhskmmnnk
+.khnkhsknnnk.
+..kmkhsknmk..
+...kksskkk...
+.....kk......
+""")
+            }
+            stamp(mut p,d,-9+s,y-3,"""
+....kkkkkkk
+..kkrrrrrvvk
+.krrffffrvvtk
+krrrvvvvvrvtkk
+krvvtttkkrvtk
+kvtkkk..kygok
+ktk.....kgbbk
+kk.......kkk
+""")
+        }
+        1 => {
+            stamp(mut p,d,-9,y,"""
+........kkk.......
+......kk444kk.....
+....kk4333332kk...
+...k44333332221k..
+..k3433333222221k.
+..k3333322222111k.
+.k333332222221111k
+.k233332222111111k
+k2333322211211111k
+k2333222112211111k
+k3332222111221111k
+k3222221111221111k
+k222221111122111nk
+k2211111112111nnnk
+.k1111222111nnnnk.
+.k11111111nnnnnnk.
+..kknnnnnnnnnnkk..
+....kkkkkkkkkk....
+""")
+            if !d.back {
+                stamp(mut p,d,-7+s,y+3,"""
+......gy......
+....ygookg....
+...gokkkkbg...
+..gbbggggbok..
+.kkogggobbbbk.
+.kggodbdoobbk.
+kkgoddaaddbokk
+kgbkkffffkkbok
+kgowkffffkwbok
+kobafaaffafbok
+kookdaffadkkok
+kbk.kdaadk.kbk
+kk...kkkk...kk
+""")
+            }
+            stamp(mut p,d,-10,y+6,"""
+kk..k
+khkkwk
+kwwhhk
+.kwhsk
+..khmk
+..kgok
+...kk
+""")
+        }
+        2 => {
+            stamp(mut p,d,-8,y+5,"""
+...kkkkkkkkkk...
+..kswhhhhhhsmk..
+.kkhhhssssssmkk.
+.knssshssmmmnnk.
+.kkshmmmsmsmmkk.
+khnmmnhhsmnmnnmk
+.khhnmmssmnmmmk.
+.kwshmmmsnmmmnk.
+.kwhmnhhmmmmmkk.
+khsnhmmhssmnnk..
+.kshhsmmhmnmnk..
+..knmhsnmmnkkk..
+..kkksmmnnk.....
+....kkkkkk......
+""")
+            if !d.back {
+                stamp(mut p,d,-6+s,y+7,"""
+.kkssmmssmk.
+.khsmsnsmhk.
+khscwnnwcmsk
+ksnccmnccmsk
+khkccnmcckhk
+kmnccmnccnmk
+kkhhsksmhskk
+.kwmmhmshnk.
+.kssmhhmnk..
+..kmmssnk...
+...ksmnk....
+....knk.....
+""")
+            }
+            stamp(mut p,d,-11,y-3,"""
+...........kkkkkkk
+.........kk4322221k
+........k43332221kkk
+.......k33322211k.k
+......k332222211k
+......k3322211111k
+.....k33222221111k
+.....k34222211111k
+....kkgyygggoooobkk
+...k32kbbboooggbk11k
+.kk3332222kyyok21111k
+k443333222kccok221111k
+k222222222koobk11111nk
+.kk111111111111111kkk
+...kkkkkkkkkkkkkkk
+""")
+        }
+        3 => {
+            stamp(mut p,d,-9,y,"""
+.....kkkkkkkk.....
+....kwwwwwwhhk....
+...kwwwwwwwhhsk...
+..kwwwwwwhhhhssk..
+.kwwwwhhhhhhsssmk.
+.kwwwhh33hhssmssk.
+.kwwhh3333hhsssmk.
+kwwhh222222hhsssmk
+kwwhh333333hhsssmk
+kwhhhh3333hhhsssmk
+kwhhhhh33hhhssmmmk
+kwhhsshsshsssmsmmk
+kwhhssshhsssmsmmmk
+khhhsshhssssmmsmmk
+khhssshhssmmmmsmmk
+khssmshhssmmnsmmmk
+ksmkkmssmmnnnmnkk
+kk...kkkkkkkkkk
+""")
+            if !d.back {
+                stamp(mut p,d,-7+s,y+2,"""
+......oo
+.....ogyo
+..ggggyygggg
+..bbbbggbbbb
+.oykkkookkkyg
+.gkswwhhhsnkg
+.kshhhsnhhsmk
+ksshsdaashhssk
+khhkkffffkkshk
+khhwkffffkwhsk
+kssaffafffahmk
+kwsdffaffafsmk
+khskdaffadksmk
+khmk.kddk.knmk
+ksk...kk...kmk
+""")
+            }
+            stamp(mut p,d,-8,y-2,"""
+...ogyyyyyygo...
+.ggygggooogoyog.
+ygo..........obo
+.ggoooooooooobg.
+...bbboooobbb...
+""")
+        }
+        4 => {
+            stamp(mut p,d,-9,y+1,"""
+......kkkkkk......
+....kkwwwwhhkk....
+...kgwwwhhhsmmk...
+..kgwhhssshhssmk..
+.kowwwhhsmmhhssmk.
+.kwggwhhsmmhhggok.
+.khwogghhhhhgoosk.
+kohhggooggggobbsok
+koohhgboooobgsmoob
+kyboohhhggssmboogk
+khgkbooggggoobkghk
+khsnkgobbbbobknmsk
+.kssnnkmmmmknnmkk.
+..ksshhnmssmmmmk..
+...kkssmmoommmk...
+.....kkmnnnmkk....
+.......kkkkk......
+""")
+            if !d.back {
+                stamp(mut p,d,-6+s,y+2,"""
+.....kggk.....
+.....kygk.....
+.ggo.okko.ogg.
+.kgyyygoyygok.
+.kbogyvrgobok.
+.hkkogygoakhk.
+.khkboggbkhsk.
+.khdaooooadsk.
+.khkkffffkkhk.
+.khwkffffkwsk.
+.ksaaffaffask.
+.kmdffddffdmk.
+..kobdaadbok..
+....kkkkkk....
+""")
+            }
+            stamp(mut p,d,-11,y,"""
+k....................k
+kwk................kwk
+kwhk..............khwk
+khwhk............khwhk
+.khwsk..........kswhk
+ksshsk..........kshssk
+.kwhsmk........kmshwk
+..khsok........kosmk
+..kygbk........kbgok
+...kkk..........kkk
+""")
+        }
+        5 => {
+            stamp(mut p,d,-9,y,"""
+.......kkkk.......
+.....kk4344kk.....
+...kk33322222kk...
+..k433322222111k..
+.k43332221122111k.
+.k33222211122111k.
+.k32222111111111k.
+.k322211nnnn111nk.
+.k22211nnnnnn11nk.
+k22211nnnnnnn11nnk
+k2211nnnkkknnn1nnk
+k221nnnnnnnnn1nnnk
+k2111nnkkknnn1nnnk
+k2111nnnknnn111nnk
+k111nnnnknn111nnnk
+k111nkkknnn1nknnnk
+k11nk..kkkkk..kknk
+knkk............kk
+kk
+""")
+            if !d.back {
+                stamp(mut p,d,-6+s,y+4,"""
+.gg...g...gg.
+..ogygygygo..
+..koggcggok..
+.kkkgooogkkk.
+khhsssssmmnmk
+khhmsmhnmsmsk
+khsnknsknnmsk
+khmkckmkcknsk
+ksmncknkcknmk
+ksmnknnnknnmk
+khnnmgogmnnmk
+khsk.kgk..kmk
+ksmk..k...kmk
+ksnk......kmk
+kmk........kk
+""")
+            }
+            stamp(mut p,d,-11,y-2,"""
+...k..............k
+..k4k............k4k
+..k3k............k3k
+.kk3k............k3kk
+kck43k..........k34kck
+.k4323k........k3234k.
+..k3432k......k2343k..
+...kgy3ok....ko3ygk...
+....kkok......kokk
+""")
+        }
+        6 => {
+            stamp(mut p,d,-9,y+3,"""
+......kkkkkk......
+....kkooogookk....
+...koggggggoook...
+..koggoggoogobok..
+.kogoogggoooobbok.
+.koggooooobobbbok.
+koggoooboobboobobk
+kogogobboboobobobk
+koggoooboobobboobk
+koobgbbooobbbobbbk
+kobgooogbbogbbobok
+.koggoboooboobbbk.
+..kbooobbobboobok.
+..kbbbkbbkbkkbbk..
+..kkkkk.k.k.kkkk..
+""")
+            if !d.back {
+                stamp(mut p,d,-6+s,y+7,"""
+...kkkkkk...
+.kooooggokkk
+kgggobggookk
+kgobadobgook
+kokkffffkkok
+kowkffffkwok
+kobaffafffok
+kggdafffadgk
+kbogkdaakbok
+.kbokkkk.kk
+""")
+            }
+            stamp(mut p,d,-10,y,"""
+.....kkkkkkkkk
+...kk444433332kk
+..k4333333322222k
+.k433333222222111k
+.k3322222222111111k
+k33222222221111111k
+k22223333gggggggook
+.kggogggobbbbbbbbbk
+.kgbbkkk433332211k
+.kk..kk22222111kkk
+.......kkkkkkkk
+""")
+            stamp(mut p,d,-10,y-3,"""
+.kk
+.kwk
+.khsk
+.kwwsk
+kkhhhk
+.kwhhsk
+.kwhhmk
+..khhmk
+...khmk
+...kgok
+...kgbk
+....kk
+""")
+        }
+        7 => {
+            stamp(mut p,d,-8,y+2,"""
+......kkkkk
+....kkggggokk
+...kgygobbbobk
+..kbogobbnnbobk
+..koonbnttnntnk
+.kobbnkkttkknnnk
+.k33222k11kktttk
+.k22111oobkk11tk
+.k11111kbbktttnk
+..kttnkkkknnnnk
+..kbbobbbbbbbbk
+..kobogooogobbk
+...knmmmmnnnnk
+....knmnnnknk
+.....kkkkkkk
+""")
+            if !d.back {
+                stamp(mut p,d,-6+s,y+7,"""
+ooboooooooob
+.kshhhhssmk
+kshhwhhsshsk
+khhmnhhmnmhk
+kmkkknnkkkmk
+ksrrrkgrrrmk
+ksmrksmkrmmk
+.ksskmmksmk.
+.kkhhnshmkk.
+..khkhkhsk..
+..kmhshsmk..
+...kkkkkk...
+""")
+            }
+            stamp(mut p,d,-10,y,"""
+..k..............k
+.khk............khk
+.kgk............kgk
+kgok............kogk
+kgok............kogk
+kogok..........kogok
+kboobk........kboobk
+.kbgoobk....kboogbk
+..kbbbkk....kkbbbk
+...kkk........kkk
+""")
+        }
+        8 => {
+            stamp(mut p,d,-9,y-1,"""
+........kkk.......
+.......k434k......
+......k43332k.....
+.....k4333322k....
+....k433333222k...
+...k43233322221k..
+...k33223221111k..
+..k3332222111111k.
+.k332322211111111k
+.k33222221111111tk
+k33222221111111ttk
+k322122111111211tk
+k322111111122211tk
+k22112211112111ttk
+k2211222211111tttk
+k2111111111111tttk
+k21111111ttttttttk
+k1tttttttttttttttk
+kkktttttttttttkkk
+...kkkkkkkkkkk
+""")
+            if !d.back {
+                stamp(mut p,d,-7+s,y+4,"""
+......gg
+.....gogg
+....ggkbog
+...ygkgokog
+..ygkkgokkoo
+.oykkkoogkkoo
+ogkkkkggkkkkoo
+gkkvvkkkkvvkbo
+okkrgykkggrkkb
+okkkrvkkvrkkkb
+okkkkkggkkkkkb
+bokkkkookkkkob
+.kboookkboobk
+..kkkgoogkkk
+""")
+            }
+        }
+        _ => {
+            stamp(mut p,d,-10,y+1,"""
+.......kkkkkk
+.....kk443333kk
+....k4333322222k
+...k433322222111k
+..k33433222111111k
+..k43333221112211k
+.k4333322221111111k
+.k3322233211112221k
+k333222321111111211k
+k322222222111111111k
+k322222112211111111k
+.k2221111111111111k
+..k22111n1111111nk
+...k111nnn1111nnk
+....knnnnnnnnnnk
+.....kkkkkkkkkk
+""")
+            if !d.back {
+                stamp(mut p,d,-7+s,y+5,"""
+..kk44kk4344kk
+.k433334433332k
+k3333333322222k
+k4332222223332k
+k322kk2331kk21k
+k21kyyk3kyykk1k
+k22kkkk32kkk21k
+k2233444322221k
+k2w3k1kk1k32w1k
+khwkkkyykkkkwhk
+ksh333oo3332hmk
+.k33332222221k
+..kk2222111kk
+....kkkkkkk
+""")
+            }
+            stamp(mut p,d,-11,y-2,"""
+.k..................k
+kwk................kwk
+khk................khk
+khsk..............kshk
+khsk..............kshk
+khsmk............kmshk
+kswhsk..........kshwsk
+.kshhmk........kmhhsk
+.kmssmk........kmssmk
+..kbogok......kogobk
+...kbbk........kbbk
+""")
+        }
+    }
+}

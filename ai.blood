@@ -1,0 +1,345 @@
+namespace isoria
+
+priv fn has_role(u: Unit, role: u64) -> bool { (u.data.roles & role) != 0 }
+
+priv fn nearest_enemy(b: Battle, i: u64, only_engaged: bool) -> u64 {
+    let best = NO_TARGET
+    let dist = std.f64.MAX
+    for m in 4..b.units.len() {
+        if !living(b, m) || (only_engaged && !b.units[m].engaged) { continue }
+        let d = gap(b, i, m)
+        if d < dist { best = m; dist = d }
+    }
+    best
+}
+
+priv fn focus_enemy(b: Battle, i: u64) -> u64 {
+    let target = b.units[0].target
+    if i != 0 && living(b, 0) && target >= 4 && living(b, target) && b.units[target].engaged {
+        return target
+    }
+    nearest_enemy(b, i, true)
+}
+
+priv fn destination(mut u: Unit, x: f64, y: f64) {
+    u.goal_x = std.f64.clamp(x, 265.0, 1015.0)
+    u.goal_y = std.f64.clamp(y, 145.0, 620.0)
+}
+
+priv fn approach(mut b: Battle, i: u64, who: u64, radius: f64, side: f64) {
+    let d = std.f64.max(1.0, gap(b, i, who))
+    let x = b.units[who].x
+    let y = b.units[who].y
+    let dx = (b.units[i].x - x) / d
+    let dy = (b.units[i].y - y) / d
+    destination(mut b.units[i], x + dx * radius - dy * side, y + dy * radius + dx * side)
+}
+
+priv fn position_hero(mut b: Battle, i: u64, m: u64) {
+    let reach = b.units[i].data.reach
+    if !living(b, m) {
+        if living(b, 0) && i != 0 {
+            approach(mut b, i, 0, reach * 0.6, 0.0)
+        }
+        return
+    }
+    if has_role(b.units[i], TANK) {
+        // Interpose between the mob and the back line.
+        let d = std.f64.max(gap(b, m, 2), 1.0)
+        let x = b.units[m].x + (b.units[2].x - b.units[m].x) * 44.0 / d
+        let y = b.units[m].y + (b.units[2].y - b.units[m].y) * 44.0 / d
+        destination(mut b.units[i], x, y)
+        return
+    }
+    let near = nearest_enemy(b, i, true)
+    if living(b, near) && b.units[near].target == i && gap(b, i, near) < reach * 0.6 {
+        approach(mut b, i, near, reach * 0.85, 0.0)
+        b.units[i].action = "Retreat"
+        return
+    }
+    if has_role(b.units[i], HEALER) && living(b, 0) {
+        let d = std.f64.max(gap(b, 0, m), 1.0)
+        let x = b.units[0].x + (b.units[0].x - b.units[m].x) * 158.0 / d
+        let y = b.units[0].y + (b.units[0].y - b.units[m].y) * 158.0 / d
+        destination(mut b.units[i], x, y)
+    } else if has_role(b.units[i], SUPPORT) {
+        let ally = if b.units[m].target == 2 { 2u64 } else { 1u64 }
+        let anchor = if living(b, ally) && ally != i { ally } else if living(b, 0) { 0u64 } else { i }
+        let d = std.f64.max(gap(b, anchor, m), 1.0)
+        let x = (b.units[anchor].x - b.units[m].x) / d
+        let y = (b.units[anchor].y - b.units[m].y) / d
+        let gx = b.units[m].x + x * 121.0 - y * 58.0
+        let gy = b.units[m].y + y * 121.0 + x * 58.0
+        destination(mut b.units[i], gx, gy)
+    } else {
+        let d = gap(b, i, m)
+        if d > reach * 0.94 || d < reach * 0.52 {
+            approach(mut b, i, m, reach * 0.67, -60.0)
+        }
+    }
+}
+
+priv fn can_play(u: Unit, slot: u64) -> bool {
+    u.cds[slot] == 0 && u.mana >= ability(u.class_id, slot).cost
+}
+
+priv fn decide(mut b: Battle, i: u64) {
+    let tank = has_role(b.units[i], TANK)
+    let m = if tank { nearest_enemy(b, i, true) } else { focus_enemy(b, i) }
+    if !living(b, m) {
+        // AI takes the next pull. A player in the front slot sets the pace.
+        if i == 0 || (!living(b, 0) && i == weakest(b)) {
+            m = nearest_enemy(b, i, false)
+            b.units[i].action = "Advance"
+        } else {
+            b.units[i].action = "Follow"
+        }
+    }
+    b.units[i].target = m
+    if living(b, m) && !b.units[m].engaged {
+        approach(mut b, i, m, 55.0, 0.0)
+        return
+    }
+    position_hero(mut b, i, m)
+    if !living(b, m) || !b.units[m].engaged || b.units[i].lockout > 0 { return }
+    let ally = weakest(b)
+    if !living(b, ally) { return }
+    let health = b.units[ally].hp / b.units[ally].max_hp
+    let danger = hold_cast(b, m, i)
+    // Resolve each matching role in urgency order. A paladin's emergency
+    // heal takes precedence even if another ally has just drawn aggro.
+    if has_role(b.units[i], HEALER) && health < 0.3 {
+        let mend = if tank { 3u64 } else { 1u64 }
+        if can_play(b.units[i], mend) && gap(b, i, ally) <= 280.0 {
+            activate(mut b, i, mend, ally, false)
+            return
+        }
+    }
+    if tank {
+        if can_play(b.units[i], 1) {
+            for j in 4..b.units.len() {
+                let victim = b.units[j].target
+                if b.units[j].engaged && living(b, victim) && !has_role(b.units[victim], TANK) && gap(b, i, j) <= 240.0 {
+                    activate(mut b, i, 1, j, false)
+                    return
+                }
+            }
+        }
+        if health < 0.65 && can_play(b.units[i], 2) && b.units[ally].shield == 0.0 {
+            activate(mut b, i, 2, ally, false)
+        } else if gap(b, i, m) <= b.units[i].data.reach && can_play(b.units[i], 4) {
+            activate(mut b, i, 4, m, false)
+        } else if gap(b, i, m) <= b.units[i].data.reach && can_play(b.units[i], 0) {
+            activate(mut b, i, 0, m, false)
+        } else if can_play(b.units[i], 7) && b.units[i].mana < 10.0 {
+            activate(mut b, i, 7, i, false)
+        }
+        return
+    }
+    if danger {
+        if ability(b.units[i].class_id, 6).kind == .Fade && can_play(b.units[i], 6) {
+            activate(mut b, i, 6, i, false)
+        } else {
+            b.units[i].action = "Hold cast"
+        }
+        return
+    }
+    if has_role(b.units[i], HEALER) {
+        if b.units[i].mana < 30.0 && can_play(b.units[i], 7) {
+            activate(mut b, i, 7, i, false)
+        } else if health < 0.81 && can_play(b.units[i], 1) {
+            activate(mut b, i, 1, ally, false)
+        } else if health < 0.9 && can_play(b.units[i], 3) {
+            activate(mut b, i, 3, ally, false)
+        } else if health < 0.65 && can_play(b.units[i], 2) {
+            activate(mut b, i, 2, ally, false)
+        } else {
+            b.units[i].action = "Watch"
+        }
+        return
+    }
+    if has_role(b.units[i], SUPPORT) {
+        if b.units[i].spirit == 0 && can_play(b.units[i], 1) {
+            activate(mut b, i, 1, i, false)
+            return
+        }
+        if can_play(b.units[i], 2) && gap(b, i, m) <= b.units[i].data.reach {
+            activate(mut b, i, 2, m, false)
+            return
+        }
+        if b.units[i].class_id == 6 && health < 0.78 && can_play(b.units[i], 3) {
+            activate(mut b, i, 3, ally, false)
+            return
+        }
+    }
+    if has_role(b.units[i], DAMAGE) && gap(b, i, m) <= b.units[i].data.reach {
+        let slot = if b.units[i].class_id == 5 { 5u64 } else { 1u64 }
+        if can_play(b.units[i], slot) {
+            activate(mut b, i, slot, m, false)
+        } else if can_play(b.units[i], 0) {
+            activate(mut b, i, 0, m, false)
+        }
+    }
+}
+
+priv fn move_unit(mut u: Unit, x: f64, y: f64, speed: f64) {
+    let magnitude = std.f64.sqrt(x * x + y * y)
+    u.moving = magnitude > 0.01
+    if !u.moving { return }
+    let norm = std.f64.max(1.0, magnitude)
+    u.dx = x / norm
+    u.dy = y / norm
+    u.x = std.f64.clamp(u.x + u.dx * speed / 60.0, 265.0, 1015.0)
+    u.y = std.f64.clamp(u.y + u.dy * speed / 60.0, 145.0, 620.0)
+}
+
+priv fn pursue(mut b: Battle, i: u64) {
+    let dx = b.units[i].goal_x - b.units[i].x
+    let dy = b.units[i].goal_y - b.units[i].y
+    if dx * dx + dy * dy <= 144.0 { return }
+    let speed = if i < 4 { 102.0 } else if b.units[i].engaged { 123.0 } else { 18.0 }
+    move_unit(mut b.units[i], dx, dy, speed)
+}
+
+priv fn mob_ai(mut b: Battle, i: u64) {
+    if !b.units[i].engaged {
+        let side = if (b.tick / 150 + i) % 2 == 0 { 1.0 } else { -1.0 }
+        let x = b.units[i].home_x + side * 22.0
+        let y = b.units[i].home_y - side * 12.0
+        destination(mut b.units[i], x, y)
+        return
+    }
+    let t = b.units[i].target
+    if !living(b, t) { return }
+    if gap(b, i, t) <= b.units[i].data.reach {
+        let x = b.units[i].x
+        let y = b.units[i].y
+        destination(mut b.units[i], x, y)
+        return
+    }
+    let d = b.units[i].data.reach * 0.65
+    approach(mut b, i, t, d, 0.0)
+}
+
+priv fn attack_when_ready(mut b: Battle, i: u64) {
+    let t = b.units[i].target
+    if !living(b, t) || (t >= 4 && !b.units[t].engaged) || b.units[i].cast_anim > 0 { return }
+    if b.units[i].spirit > 0 && b.tick % 90 == 0 && gap(b, i, t) <= 240.0 {
+        strike(mut b, i, t, 0.42)
+    }
+    if b.units[i].swing > 0 || !living(b, t) || gap(b, i, t) > b.units[i].data.reach { return }
+    animate(mut b, i, t, 0)
+    if i < 4 {
+        b.units[i].swing = 255
+        b.units[i].action = "Attack"
+        strike(mut b, i, t, 0.42)
+    } else {
+        b.units[i].swing = 202 + (i % 3) * 10
+        b.units[i].action = "Attack"
+        strike(mut b, i, t, 1.0)
+    }
+}
+
+priv fn cool(mut u: Unit) {
+    for slot in 0..8u64 { u.cds[slot] = u.cds[slot].saturating_sub(1) }
+    u.think = u.think.saturating_sub(1)
+    u.flash = u.flash.saturating_sub(1)
+    u.stun = u.stun.saturating_sub(1)
+    u.spirit = u.spirit.saturating_sub(1)
+    u.cast_anim = u.cast_anim.saturating_sub(1)
+    u.power = u.power.saturating_sub(1)
+    u.frail = u.frail.saturating_sub(1)
+    u.swing = u.swing.saturating_sub(1)
+    u.lockout = u.lockout.saturating_sub(1)
+    u.shield_ticks = u.shield_ticks.saturating_sub(1)
+    if u.shield_ticks == 0 { u.shield = 0.0 }
+    u.moving = false
+    boost_mana(mut u, 0.03)
+}
+
+priv fn detect_pulls(mut b: Battle) {
+    for m in 4..b.units.len() {
+        if !living(b, m) { continue }
+        if !b.units[m].engaged {
+            for i in 0..4u64 {
+                if living(b, i) && gap(b, i, m) <= 115.0 {
+                    pull(mut b, m, i)
+                    change_threat(mut b, m, i, 1.0)
+                    break
+                }
+            }
+        }
+        if b.tick % 120 == 0 { decay(mut b, m) }
+        if b.tick % 60 == 0 {
+            for i in 0..4u64 {
+                let t = b.units[m].threat[i]
+                b.units[m].delta[i] = t - b.units[m].prior[i]
+                b.units[m].prior[i] = t
+            }
+        }
+    }
+}
+
+priv fn separate(mut b: Battle) {
+    for i in 0..b.units.len() {
+        if !living(b, i) { continue }
+        for j in 0..i {
+            if !living(b, j) { continue }
+            let d = gap(b, i, j)
+            if d >= 41.0 { continue }
+            let f = (41.0 - d) / std.f64.max(0.01, d)
+            let x = if d < 0.01 { 20.5 } else { (b.units[i].x - b.units[j].x) * f }
+            let y = (b.units[i].y - b.units[j].y) * f
+            let k = if j == b.player { 1.0 } else if i == b.player { 0.0 } else { 0.5 }
+            b.units[i].x = std.f64.clamp(b.units[i].x + x * k, 265.0, 1015.0)
+            b.units[i].y = std.f64.clamp(b.units[i].y + y * k, 145.0, 620.0)
+            b.units[j].x = std.f64.clamp(b.units[j].x - x * (1.0 - k), 265.0, 1015.0)
+            b.units[j].y = std.f64.clamp(b.units[j].y - y * (1.0 - k), 145.0, 620.0)
+        }
+    }
+}
+
+pub fn step(mut b: Battle, dx: f64, dy: f64) {
+    if b.outcome != 0 { return }
+    b.tick += 1
+    apply_pulses(mut b)
+    detect_pulls(mut b)
+    for i in 0..b.units.len() {
+        if !living(b, i) { continue }
+        cool(mut b.units[i])
+        if b.units[i].stun > 0 { continue }
+        if i == b.player {
+            move_unit(mut b.units[i], dx, dy, 164.0)
+            b.units[i].target = if b.selected >= 4 { b.selected } else { NO_TARGET }
+            if b.units[i].moving && b.units[i].windup > 0 {
+                b.units[i].windup = 0
+                report(mut b, "Cast interrupted")
+            }
+            if b.units[i].cast_anim == 0 && b.units[i].windup == 0 {
+                b.units[i].action = if b.units[i].moving { "Moving" } else { "Ready" }
+            }
+        }
+        if b.units[i].windup > 0 {
+            b.units[i].windup -= 1
+            if b.units[i].windup == 0 {
+                let slot = b.units[i].pending
+                let t = b.units[i].aimed
+                activate(mut b, i, slot, t, true)
+            }
+            continue
+        }
+        if i != b.player && b.units[i].think == 0 {
+            b.units[i].think = b.units[i].data.reaction
+            if i < 4 { decide(mut b, i) } else { mob_ai(mut b, i) }
+        }
+        attack_when_ready(mut b, i)
+    }
+    for i in 0..b.units.len() {
+        if i != b.player && living(b, i) && b.units[i].stun == 0 && b.units[i].windup == 0 {
+            pursue(mut b, i)
+        }
+    }
+    separate(mut b)
+    if weakest(b) == NO_TARGET { b.outcome = 2 }
+    else if nearest_enemy(b, b.player, false) == NO_TARGET { b.outcome = 1 }
+}

@@ -1,0 +1,338 @@
+namespace isoria
+
+// Weapons ride either in front of the torso or behind the cloak.
+// Reach changes the silhouettes for each class during a swing.
+priv fn gear(mut p:Vec<u8>,d:Doll,attacking:bool) {
+    let y = d.lift
+    let x = if attacking { 12i64 } else { 9 }
+    match d.id {
+        0 | 4 | 7 => {
+            if d.id == 0 {
+                stamp(mut p,d,-12,y-14,"""
+....kkk
+.kkkyygkkk
+kggg333ggok
+kg3433322ok
+kg34yyy22ok
+ko24gyg21ok
+ko222g211bk
+.kg22g21ok
+.kg11g11ok
+..kog11ok
+...kogok
+....kbk
+.....k
+""")
+            } else if d.id == 4 {
+                stamp(mut p,d,-12,y-14,"""
+.kkkgggkkk
+kgygygygyyk
+kywwhgwhhgk
+kgwhhghhsgk
+kohtgygotok
+kohgyyggsok
+kossgygmmok
+.kosmggmok
+.kossgsmok
+..kogsogok
+...kgook
+....kkk
+""")
+            } else {
+                stamp(mut p,d,-12,y-13,"""
+...kkkkk
+.kkmmmnnkk
+kmss222mnmk
+kms2hwh21nk
+km2hhwhh1nk
+km2khkhk1nk
+km2hkkkh1nk
+kn21hhh11nk
+.kn2mnm1nk
+..knnmnmk
+...kkkkk
+""")
+            }
+            if attacking {
+                stamp(mut p,d,5,y-15,"""
+...kk
+...kgk
+...kgk
+...kokkkkkkkkkkkkk
+kkkkoywwwwwwwwwhhhkk
+kggoghhhhhhhhhhsssssk
+kkkkogssmmmmmmmssmkk
+...kokkkkkkkkkkkkk
+...kgk
+...kgk
+...kk
+""")
+            } else if d.id == 7 {
+                stamp(mut p,d,6,y-23,"""
+........kk
+.......krk
+......krvk
+.....krvk
+....kmrvk
+....krvk
+...kvrvk
+..kkrvtkk
+.kokvvtkbk
+.kgobvkbok
+..koggook
+...kbbkk
+..kssmk
+..khmk
+.kobk
+.kkk
+""")
+            } else {
+                stamp(mut p,d,6,y-24,"""
+........k
+.......kwk
+......kwhk
+......kwsk
+.....kwhmk
+.....kwsk
+....kwhmk
+....kwsk
+...kwhmk
+...kwsk
+..kwhmk
+kkkhsmk
+kygkmmkk
+.kgygogok
+..khoook
+..ksskk
+.kobk
+.kkk
+""")
+            }
+        }
+        1 => {
+            if attacking {
+                stamp(mut p,d,10,y-20,"""
+...kk
+..kgyk
+..smgok
+.sm.kgyk
+.sm..kgok
+sm....kgok
+sm.....kgk
+s......kok
+s......kok
+s......kbk
+s......kok
+sm.....kgk
+sm....kgok
+.sm..kgok
+.sm.kgyk
+..smgok
+..kgyk
+...kk
+""")
+                stamp(mut p,d,6,y-13,"""
+kkk.............k
+k44k............khk
+.kggggggggggggggyhsk
+k33k............ksk
+kkk.............k
+""")
+            } else {
+                stamp(mut p,d,7,y-20,"""
+kk
+kgygk
+.skgok
+.s.kgok
+.sm.kgyk
+..s..kgok
+..s..kgok
+..s...kgk
+..s...kbk
+..s...kok
+..sakbbbk
+..sdaabok
+..s..kgok
+..s.kgyk
+.sm.kgok
+.s.kgyk
+.skgyk
+.skgk
+kgok
+kk
+""")
+            }
+        }
+        2 | 3 | 5 | 8 => {
+            stamp(mut p,d,x-2,y-20,"""
+.kgok
+.kgok
+..kok
+..kok
+..kok
+..kok
+..kok
+..kok
+..kok
+kkgbk
+kdabk
+kfgok
+kdobk
+.kkok
+..kok
+..kok
+..kok
+..kok
+..kgk
+..kk
+""")
+            if d.id == 2 {
+                stamp(mut p,d,x-3,y-26,"""
+...kk
+..k44k
+.kyw43k
+kgo433yk
+kgk332ok
+.kg22ok
+..kgok
+..kgbk
+...kk
+""")
+                stamp(mut p,d,-10,y-12,"""
+kkkkkkkk
+kyggggok
+ko2112bk
+kog44gbk
+kob22obk
+kogggook
+khhhhssk
+kkkkkkkk
+""")
+            } else if d.id == 3 {
+                stamp(mut p,d,x-4,y-25,"""
+....kkk
+...kyygk
+.kkkyggkkk
+kyyyggggygk
+kygg4w43ggk
+.kgg343gok
+..kbogobk
+...kyygk
+....kok
+""")
+            } else {
+                stamp(mut p,d,x-4,y-27,"""
+.....k
+....k4k
+...k434k
+k..k343k..k
+kgk.k3k.kgk
+.kgkkokkgk
+..kgyyygk
+...kgogk
+....kok
+""")
+                stamp(mut p,d,-11,y-15,"""
+...4
+..k4k
+.k4w3k
+k4w432k
+k34321k
+.k221k
+..kkk
+""")
+            }
+            if attacking {
+                stamp(mut p,d,x-7,y-29,"""
+....4........4
+........4
+..4.....w...4
+........4
+..4.4.......4.4
+.4w4..........w
+..4..........4.4
+....4......
+....3.......4
+..4........4
+...w.4......
+....4.....4
+""")
+            }
+        }
+        6 => {
+            let up: i64 = if attacking { -2 } else { 0 }
+            stamp(mut p,d,-7,y-18+up,"""
+...............kkk
+..............kgyok
+.............kgobk
+............kgook
+...........kgook
+..........kgook
+.........kgook
+........kgook
+...kkkkkgook
+..kgyyyggokk
+.kgyygoggbbk
+kgayokkoogbk
+kgagokkoogbk
+kgaggooogobk
+.kgyggggobk
+.kbboooobbk
+..kkbbbbkk
+....kkkk
+""")
+            if attacking {
+                stamp(mut p,d,10,y-25,"""
+..yyyyyy
+..g....g
+..g....g
+..g..ggg
+ggg..ggg
+ggg
+""")
+            }
+        }
+        _ => {
+            if attacking {
+                stamp(mut p,d,6,y-17,"""
+..........kkkk
+.........kshhsk
+.......kksssmskkk
+.......ksmnmmnmsk
+.......knnnmnmmnk
+kkkkkkkboohmoook
+kggggggbggwgggook
+kkkkkkkboohmoook
+.......knnnmnmmnk
+.......ksmnmmnmsk
+.......kksssmskkk
+.........kshhsk
+..........kkkk
+""")
+            } else {
+                stamp(mut p,d,6,y-24,"""
+......kkk
+...k.kgyok.k
+..khkkogbkkhk
+.ksmmkggokmmhk
+ksmnnkgyoknnmhk
+kssmmkggokmmssk
+khhnmkogbkmnhhk
+kshmkkgbkkkmhsk
+.kmk.kgbk..kmk
+..k..kgok...k
+....kgok
+....kgok
+...kgok
+...kgok
+..kgok
+..kgok
+.kgbk
+.kgbk
+kkbk
+.kk
+""")
+            }
+        }
+    }
+}

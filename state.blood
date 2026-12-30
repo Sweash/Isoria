@@ -1,0 +1,169 @@
+namespace isoria
+
+// Stable roster indices: four players then three pairs of enemies.
+// Combat durations use the fixed 60 Hz simulation clock.
+pub const NO_TARGET: u64 = 99
+pub const TANK: u64 = 1
+pub const DAMAGE: u64 = 2
+pub const HEALER: u64 = 4
+pub const SUPPORT: u64 = 8
+pub const MOB: u64 = 16
+
+pub struct Profile {
+    pub roles: u64, pub hp: f64, pub mana: f64,
+    pub strength: f64, pub agility: f64, pub intellect: f64, pub wisdom: f64,
+    pub weapon: f64, pub healing: f64, pub reach: f64, pub reaction: u64
+}
+
+pub fn class_name(id: u64) -> str {
+    match id {
+        0 => "Knight", 1 => "Archer", 2 => "Wizard", 3 => "Priest",
+        4 => "Paladin", 5 => "Summoner", 6 => "Bard", 7 => "Bone Knight",
+        8 => "Warlock", _ => "Horned Brute"
+    }
+}
+
+priv fn stats(roles: u64, hp: f64, mana: f64, strength: f64, agility: f64,
+              intellect: f64, wisdom: f64, weapon: f64, healing: f64,
+              reach: f64, reaction: u64) -> Profile {
+    Profile { roles, hp, mana, strength, agility, intellect, wisdom, weapon, healing, reach, reaction }
+}
+
+pub fn profile(id: u64) -> Profile {
+    // Role / HP / MP / STR AGI INT WIS / attack / heal / reach in pixels / reaction ticks.
+    match id {
+        0 => stats(TANK, 200.0, 30.0, 15.0, 8.0, 5.0, 5.0, 8.0, 0.0, 60.0, 24),
+        1 => stats(DAMAGE, 105.0, 70.0, 10.0, 19.0, 6.0, 6.0, 7.0, 0.0, 255.0, 12),
+        2 => stats(DAMAGE, 85.0, 110.0, 4.0, 9.0, 23.0, 11.0, 6.0, 0.0, 200.0, 18),
+        3 => stats(HEALER, 80.0, 120.0, 5.0, 8.0, 15.0, 15.0, 4.0, 20.0, 200.0, 30),
+        4 => stats(TANK | HEALER, 168.0, 75.0, 13.0, 7.0, 7.0, 12.0, 7.0, 12.0, 60.0, 21),
+        5 => stats(DAMAGE | SUPPORT, 90.0, 100.0, 6.0, 10.0, 16.0, 11.0, 5.0, 0.0, 195.0, 16),
+        6 => stats(SUPPORT, 115.0, 95.0, 7.0, 13.0, 12.0, 14.0, 5.0, 7.0, 210.0, 15),
+        7 => stats(MOB, 150.0, 20.0, 12.0, 10.0, 5.0, 5.0, 6.0, 0.0, 60.0, 30),
+        8 => stats(MOB, 560.0, 80.0, 6.0, 10.0, 18.0, 5.0, 6.0, 0.0, 158.0, 21),
+        _ => stats(MOB, 990.0, 20.0, 20.0, 8.0, 6.0, 4.0, 8.0, 0.0, 67.0, 28)
+    }
+}
+
+pub struct Unit {
+    pub name: str, pub class_id: u64, pub data: Profile,
+    pub hp: f64, pub max_hp: f64, pub mana: f64, pub max_mana: f64,
+    pub shield: f64, pub shield_ticks: u64, pub stun: u64,
+    pub spirit: u64, pub power: u64, pub frail: u64,
+    pub x: f64, pub y: f64, pub home_x: f64, pub home_y: f64,
+    pub dx: f64, pub dy: f64, pub moving: bool,
+    pub goal_x: f64, pub goal_y: f64,
+    pub cds: Vec<u64>, pub swing: u64, pub lockout: u64, pub think: u64,
+    pub action: str, pub target: u64, pub last_target: u64, pub last_skill: u64,
+    pub cast_anim: u64, pub windup: u64, pub pending: u64, pub aimed: u64,
+    pub flash: u64, pub heal_flash: bool, pub amount: f64,
+    pub engaged: bool, pub threat: Vec<f64>, pub delta: Vec<f64>, pub prior: Vec<f64>
+}
+
+@derive(Copy)
+pub struct Pulse {
+    pub owner: u64, pub target: u64, pub heal: bool,
+    pub value: f64, pub next: u64, pub interval: u64, pub expiry: u64
+}
+
+pub struct Battle {
+    pub units: Vec<Unit>, pub player: u64, pub selected: u64,
+    pub outcome: u64, pub tick: u64, pub notice: str, pub notice_until: u64,
+    pub pulses: Vec<Pulse>, pub rng: std.rand.Rng
+}
+
+priv fn spawn(id: u64, x: f64, y: f64, index: u64) -> Unit {
+    let data = profile(id)
+    let name = class_name(id)
+    if index >= 4 { name.push(if index % 2 == 0 { " I" } else { " II" }) }
+    Unit {
+        name: move name, class_id: id, hp: data.hp, max_hp: data.hp,
+        mana: data.mana, max_mana: data.mana, data: move data, shield: 0.0, shield_ticks: 0, stun: 0,
+        spirit: 0, power: 0, frail: 0, x, y, home_x: x, home_y: y,
+        dx: if index < 4 { 1.0 } else { -1.0 }, dy: 0.0, moving: false,
+        goal_x: x, goal_y: y, cds: Vec.filled(8, 0), swing: 0, lockout: 0, think: 1 + index * 2,
+        action: if index < 4 { "Ready" } else { "Patrol" },
+        target: NO_TARGET, last_target: NO_TARGET, last_skill: 0, cast_anim: 0,
+        windup: 0, pending: 0, aimed: NO_TARGET, flash: 0, heal_flash: false, amount: 0.0,
+        engaged: false, threat: Vec.filled(4, 0.0), delta: Vec.filled(4, 0.0), prior: Vec.filled(4, 0.0)
+    }
+}
+
+pub fn encounter(classes: Vec<u64>, player: u64) -> Battle {
+    let units: Vec<Unit> = [
+        spawn(classes[0], 455.0, 478.0, 0), spawn(classes[1], 380.0, 406.0, 1),
+        spawn(classes[2], 318.0, 510.0, 2), spawn(classes[3], 405.0, 565.0, 3),
+        spawn(7, 642.0, 447.0, 4), spawn(7, 702.0, 512.0, 5),
+        spawn(8, 456.0, 205.0, 6), spawn(8, 534.0, 238.0, 7),
+        spawn(9, 852.0, 270.0, 8), spawn(9, 937.0, 335.0, 9)
+    ]
+    Battle { units: move units, player, selected: 4, tick: 0, outcome: 0,
+        notice: "", notice_until: 0, pulses: Vec.with_capacity(24), rng: std.rand.seeded(8347) }
+}
+
+priv fn rotate_target(mut b: Battle, reverse: bool) {
+    let count = b.units.len()
+    let stride = if reverse { count - 1 } else { 1u64 }
+    let at = if b.selected < count { b.selected } else { count - stride }
+    for _ in 0..count {
+        at = (at + stride) % count
+        if b.units[at].hp > 0.0 { b.selected = at; return }
+    }
+    b.selected = NO_TARGET
+}
+
+pub fn cycle_target(mut b: Battle) { rotate_target(mut b, false) }
+pub fn cycle_back(mut b: Battle) { rotate_target(mut b, true) }
+
+@derive(Copy, Eq)
+pub enum Technique {
+    Strike, Taunt, Ward, Mend, Sweep, Weaken, Stagger, Rally,
+    Burn, Blast, Renew, Chorus, Fade, Conjure, Focus, Siphon
+}
+
+pub struct Skill {
+    pub name: str, pub hint: str, pub cost: f64, pub cooldown: u64,
+    pub kind: Technique, pub aimed_at_ally: bool, pub windup: u64
+}
+
+priv fn spell(move name: str, move hint: str, cost: u64, cooldown: u64, kind: Technique) -> Skill {
+    let friendly = match kind {
+        .Ward | .Mend | .Rally | .Renew | .Chorus | .Fade | .Conjure | .Focus => true,
+        _ => false
+    }
+    let charged = kind == .Blast || kind == .Chorus
+    Skill { name: move name, hint: move hint, cost: cost.to_f64(), cooldown: cooldown * 60,
+        kind, aimed_at_ally: friendly, windup: if charged { 36 } else { 0 } }
+}
+
+pub fn ability(id: u64, slot: u64) -> Skill {
+    let tank = id == 0 || id == 4
+    match slot {
+        0 => spell(match id {
+            0 => "Slash", 1 => "Quickshot", 2 => "Spark", 3 => "Smite",
+            4 => "Justice", 5 => "Hex", _ => "Discord"
+        }, "Strike one foe in weapon range", 0, 4, .Strike),
+        1 if tank => spell("Taunt", "Take triple the top threat", 2, 4, .Taunt),
+        1 if id == 3 => spell("Mend", "Heal an ally or the weakest hero", 8, 3, .Mend),
+        1 if id == 5 => spell("Spirit", "Summon a wisp to attack for 12s", 13, 14, .Conjure),
+        1 if id == 6 => spell("Anthem", "Boost party attributes for 8s", 12, 12, .Rally),
+        1 => spell(if id == 1 { "Venom" } else { "Ignite" }, "Damage each second for 6s", 7, 9, .Burn),
+        2 if id == 1 || id == 2 => spell(if id == 1 { "Snipe" } else { "Comet" },
+            "Heavy hit. Stand still for 0.6s", 10, 5, .Blast),
+        2 if id == 5 || id == 6 => spell("Wither", "Reduce enemy damage for 7s", 6, 8, .Weaken),
+        2 => spell("Ward", "Shield one ally for 35 HP", 6, 8, .Ward),
+        3 if id == 4 => spell("Mercy", "Heal an ally or the weakest hero", 9, 4, .Mend),
+        3 if id == 3 || id == 6 => spell("Renew", "Restore health over 6s", 9, 7, .Renew),
+        3 => spell("Stagger", "Hit and stun one foe for 2s", 5, 10, .Stagger),
+        4 if id == 3 => spell("Radiance", "Heal party. Stand still for 0.6s", 19, 10, .Chorus),
+        4 => spell(if tank { "Cleave" } else { "Volley" }, "Hit enemies around target", 6, 8, .Sweep),
+        5 if tank || id == 3 => spell("Weaken", "Reduce enemy damage for 7s", 4, 9, .Weaken),
+        5 if id == 5 => spell("Blight", "Damage each second for 6s", 7, 9, .Burn),
+        5 => spell("Barrier", "Shield one ally for 35 HP", 10, 10, .Ward),
+        6 if tank => spell("Rally", "Boost party attributes for 8s", 8, 15, .Rally),
+        6 if id == 6 => spell("Crescendo", "Heal party. Stand still for 0.6s", 15, 10, .Chorus),
+        6 => spell("Fade", "Drop half of your threat", 5, 9, .Fade),
+        _ if id == 5 || id == 2 => spell("Siphon", "Drain a foe to recover mana", 0, 10, .Siphon),
+        _ => spell("Focus", "Restore a third of your mana", 0, 16, .Focus)
+    }
+}
