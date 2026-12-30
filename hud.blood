@@ -17,9 +17,9 @@ priv fn party_frames(mut p:Vec<u8>,b:Battle,pad:Pad) {
         let y = r.y.to_i64()
         let chosen = b.selected==i
         plaque(mut p,r,i==b.player || hit(pad,r))
-        if chosen { rect(mut p,19,y+4,4,56,JADE) }
+        if chosen { rect(mut p,19,y+4,4,52,JADE) }
         let tint = if u.hp<=0.0 { ROSE } else if chosen { JADE } else if i==b.player { GOLD } else { PAPER }
-        portrait(mut p,u.class_id,24,y+10)
+        portrait(mut p,u.class_id,24,y+8)
         label(mut p,72,y+6,u.name,0,tint)
         right_text(mut p,225,y+6,u.action,0,if u.action=="Hold cast" { GOLD } else { MIST })
         meter(mut p,box_at(72,y+26,109,13),u.hp,u.max_hp,0xd6444d)
@@ -27,7 +27,7 @@ priv fn party_frames(mut p:Vec<u8>,b:Battle,pad:Pad) {
         right_text(mut p,225,y+22,"${count_hp(u.hp)}",0,0xffacab)
         right_text(mut p,225,y+39,"${u.mana.to_u64()}",0,SKY)
         if u.shield>0.0 { rect(mut p,73,y+26,u.shield.to_i64()*2,3,SKY) }
-        if u.hp<=0.0 { veil(mut p,21,y+5,210,54,0x100b1b,103) }
+        if u.hp<=0.0 { veil(mut p,21,y+5,210,50,0x100b1b,103) }
     }
 }
 
@@ -80,7 +80,9 @@ priv fn aggro(mut p:Vec<u8>,g:Game) {
         let extent = (208.0*m.threat[i]/top).to_i64()
         rect(mut p,1041,y+21,207,2,0x313947)
         rect(mut p,1041,y+21,extent,2,role_color(i))
-        label(mut p,1041,y,b.units[i].name,0,c)
+        let tag = if i==b.player { GOLD } else { role_color(i) }
+        diamond(mut p,1041,y+9,3,tag)
+        label(mut p,1048,y,b.units[i].name,0,c)
         right_text(mut p,1170,y,decimal(m.threat[i]),0,c)
         right_text(mut p,1224,y,"$sign${decimal(delta)}",0,dc)
         if actual {
@@ -170,6 +172,9 @@ priv fn ability_bar(mut p:Vec<u8>,g:Game,pad:Pad) {
                 if g.who==0 && nearest_enemy(b,b.player,true)==NO_TARGET {
                     "Select an enemy and taunt to pull"
                 } else { "Select a target to see details" }
+            } else if aggro_visible(b) && !b.units[b.selected].engaged {
+                let key = if g.who==0 { key_label(g,1,pad) } else { key_label(g,0,pad) }
+                if g.who==0 { "[$key]  Taunt to pull this group" } else { "[$key]  Attack when in range" }
             } else { "" }
         if !tip.is_empty() {
             let w = width(tip,1,0)+44

@@ -144,6 +144,19 @@ priv fn company_view(mut p:Vec<u8>,g:Game,pad:Pad) {
     }
     let hint = if pad.controller { "D-pad left / right to choose your hero     -     Up / down to change class" }
         else { "Select a hero to control. Use the arrows to change classes." }
+    for i in 0..4u64 {
+        if hit(pad,card(i)) {
+            hint = match g.classes[i] {
+                0 => "Knight   /   Draw enemies close with Taunt and shield your allies."
+                1 => "Archer   /   Stay at long range, apply Venom and line up Snipe."
+                2 => "Wizard   /   Ignite enemies and stand still to cast Comet."
+                3 => "Priest   /   Heal the weakest ally or select a specific hero."
+                4 => "Paladin   /   Hold the front line and heal allies in danger."
+                5 => "Summoner   /   Call a wisp to fight and weaken enemy attacks."
+                _ => "Bard   /   Empower your party and restore health over time."
+            }
+        }
+    }
     center(mut p,640,601,hint,1,MIST,0)
     let hot = hit(pad,launch_box())
     let r = launch_box()

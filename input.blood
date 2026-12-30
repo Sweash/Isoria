@@ -77,7 +77,7 @@ priv fn launch_box() -> ui.Rect { box_at(471,643,338,65) }
 priv fn settings_box() -> ui.Rect { box_at(1197,28,52,48) }
 priv fn arrow_box(i:u64,dir:i64) -> ui.Rect { box_at(card_x(i)+dir*95-22,510,44,58) }
 priv fn pause_box() -> ui.Rect { box_at(1207,18,53,43) }
-priv fn frame_box(i:u64) -> ui.Rect { box_at(16,18+i.to_i64()*68,220,64) }
+priv fn frame_box(i:u64) -> ui.Rect { box_at(16,18+i.to_i64()*64,220,60) }
 priv fn slot_box(i:u64) -> ui.Rect { box_at(304+i.to_i64()*84,678,78,94) }
 priv fn menu_box(i:u64) -> ui.Rect { box_at(466,329+i.to_i64()*62,348,49) }
 priv fn bind_box(i:u64) -> ui.Rect { box_at(348+(i/7).to_i64()*304,214+(i%7).to_i64()*48,280,42) }
@@ -208,6 +208,19 @@ priv fn pick(g:Game,p:Pad) -> u64 {
     best
 }
 
+// Do not let a camera pan move the front line under a fixed HUD panel.
+priv fn frame_party(mut g:Game) {
+    for u in g.battle.units {
+        if u.hp<=0.0 { continue }
+        if u.y+g.cam_y<418.0 {
+            g.cam_x = std.f64.clamp(g.cam_x,std.f64.min(0.0,269.0-u.x),std.f64.max(0.0,995.0-u.x))
+        }
+        if u.x+g.cam_x>448.0 && u.x+g.cam_x<832.0 {
+            g.cam_y = std.f64.max(g.cam_y,std.f64.min(0.0,177.0-u.y))
+        }
+    }
+}
+
 priv fn play_input(mut g:Game,p:Pad,dt:f64) {
     if pressed(p,g.keys[13]) || p.lost || pressed(p,518) || (p.click && hit(p,pause_box())) {
         g.screen = .Paused
@@ -222,6 +235,7 @@ priv fn play_input(mut g:Game,p:Pad,dt:f64) {
     }
     g.cam_x = std.f64.clamp(g.cam_x-axis_value(p.rx,g.dead)*dt*180.0,-52.0,52.0)
     g.cam_y = std.f64.clamp(g.cam_y-axis_value(p.ry,g.dead)*dt*180.0,-36.0,36.0)
+    frame_party(mut g)
     let before = g.battle.selected
     if pressed(p,g.keys[12]) || pressed(p,522) {
         if down(p,225) || down(p,229) || down(p,521) { cycle_back(mut g.battle) }
