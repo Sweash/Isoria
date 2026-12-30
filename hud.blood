@@ -89,7 +89,9 @@ priv fn aggro(mut pixels:Vec<u8>,game:Game) {
         let y = 163+row.to_i64()*30
         let actual = foe.target==index
         let color = if actual { GOLD } else { MIST }
-        let delta = if battle.tick/60==game.changed_at/60 { 0.0 } else { foe.delta[index] }
+        let raw = if battle.tick/60==game.changed_at/60 { 0.0 } else { foe.delta[index] }
+        // Anything that would read as 0.0 counts as no change.
+        let delta = if std.f64.abs(raw)<0.05 { 0.0 } else { raw }
         let sign = if delta<0.0 { "-" } else { "+" }
         let dc = if delta<0.0 { ROSE } else if delta>0.0 { JADE } else { 0x879aafu64 }
         let extent = (208.0*foe.threat[index]/top).to_i64()

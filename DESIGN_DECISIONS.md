@@ -61,9 +61,10 @@ Verification on Linux covers the test suite, the desktop build in a virtual disp
 
 | | Before | Now |
 |---|---|---|
-| Wins of the scripted player | 100% | 95% |
+| Wins of the scripted player | 99% | 95% |
 | Fallen heroes per 100 fights | 2 | 25 |
-| Wins of an idle player outside the front slot | 78% | 48% |
+| Lowest health of any hero during a fight, on average | 58% | 35% |
+| Wins of an idle player outside the front slot | 83% | 47% |
 | The same with a Priest as healer and an idle damage dealer | 100% | 100% |
 
 Composition is the difficulty setting in the plan, so a party with a dedicated healer forgives a lot and one without does not. An idle player in the front slot never pulls, because that slot sets the pace. Physical Steam Deck frame rate and Windows executable behavior were not measured.
