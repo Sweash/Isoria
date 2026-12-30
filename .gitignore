@@ -12,3 +12,6 @@
 /isoria
 
 /.isoria-controls
+
+# Browser build
+dist/

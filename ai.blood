@@ -63,8 +63,8 @@ priv fn position_hero(mut battle: Battle, index: u64, mob: u64) {
         let y = battle.units[0].y + (battle.units[0].y - battle.units[mob].y) * 158.0 / distance
         destination(mut battle.units[index], x, y)
     } else if has_role(battle.units[index], SUPPORT) {
-        let ally = if battle.units[mob].target == 2 { 2u64 } else { 1u64 }
-        let anchor = if living(battle, ally) && ally != index { ally } else if living(battle, 0) { 0u64 } else { index }
+        let ally = most_threatened(battle, index)
+        let anchor = if living(battle, ally) { ally } else if living(battle, 0) { 0u64 } else { index }
         let distance = std.f64.max(gap(battle, anchor, mob), 1.0)
         let x = (battle.units[anchor].x - battle.units[mob].x) / distance
         let y = (battle.units[anchor].y - battle.units[mob].y) / distance
@@ -83,15 +83,205 @@ priv fn can_play(unit: Unit, slot: u64) -> bool {
     unit.cds[slot] == 0 && unit.mana >= ability(unit.class_id, slot).cost
 }
 
+// Support stands by the ally closest to drawing an enemy, tanks excluded.
+priv fn most_threatened(battle: Battle, index: u64) -> u64 {
+    let best = NO_TARGET
+    let peak = 0.0
+    for ally in 0..4u64 {
+        if ally == index || !living(battle, ally) || has_role(battle.units[ally], TANK) { continue }
+        for mob in 4..battle.units.len() {
+            if !battle.units[mob].engaged || !living(battle, battle.units[mob].target) { continue }
+            let top = std.f64.max(1.0, battle.units[mob].threat[battle.units[mob].target])
+            let share = battle.units[mob].threat[ally] / top
+            if share > peak { peak = share; best = ally }
+        }
+    }
+    best
+}
+
+priv fn hurt_allies(battle: Battle, limit: f64) -> u64 {
+    let count: u64 = 0
+    for ally in 0..4u64 {
+        if living(battle, ally) && battle.units[ally].hp < battle.units[ally].max_hp * limit { count += 1 }
+    }
+    count
+}
+
+// How many engaged enemies an area skill would hit. Zero if it would also
+// wake a resting group, because an AI hero must never pull by accident.
+priv fn sweep_count(battle: Battle, target: u64) -> u64 {
+    let count: u64 = 0
+    for mob in 4..battle.units.len() {
+        if !living(battle, mob) || gap(battle, mob, target) > 120.0 { continue }
+        if !battle.units[mob].engaged { return 0 }
+        count += 1
+    }
+    count
+}
+
+// A large hit that would pass the current target has to wait for the tank.
+priv fn would_draw(battle: Battle, mob: u64, index: u64, amount: f64) -> bool {
+    let target = battle.units[mob].target
+    if target == index || !living(battle, target) { return false }
+    battle.units[mob].threat[index] + amount > battle.units[mob].threat[target] * 0.95
+}
+
+// The knight reacts to a spell early. Damage dealers only step in late and
+// only if the front line cannot stop it, so a player interrupt still matters.
+priv fn spell_to_stop(battle: Battle, index: u64) -> u64 {
+    if ability(battle.units[index].class_id, 3).kind != .Stagger || !can_play(battle.units[index], 3) { return NO_TARGET }
+    let front = has_role(battle.units[index], TANK)
+    for mob in 4..battle.units.len() {
+        if !living(battle, mob) || battle.units[mob].windup == 0 { continue }
+        if gap(battle, index, mob) > battle.units[index].data.reach { continue }
+        let left = battle.units[mob].windup * 10
+        if front && left <= battle.units[mob].windup_total * 7 { return mob }
+        let covered = living(battle, 0) && battle.units[0].class_id == 0 && battle.units[0].cds[3] == 0
+            && gap(battle, 0, mob) <= battle.units[0].data.reach
+        if !front && !covered && left <= battle.units[mob].windup_total * 3 { return mob }
+    }
+    NO_TARGET
+}
+
+priv fn area_spell_near(battle: Battle, index: u64) -> u64 {
+    for mob in 4..battle.units.len() {
+        if !living(battle, mob) || battle.units[mob].windup == 0 { continue }
+        let radius = enemy_spell(battle.units[mob].class_id).radius
+        if radius > 0.0 && gap(battle, index, mob) < radius + 16.0 { return mob }
+    }
+    NO_TARGET
+}
+
+// Between two groups the party heals up first. The wait is capped, so a
+// party without a healer still moves on.
+priv const REST_LIMIT: u64 = 900
+
+priv fn party_ready(battle: Battle) -> bool {
+    if battle.calm >= REST_LIMIT { return true }
+    for ally in 0..4u64 {
+        if !living(battle, ally) { continue }
+        if battle.units[ally].hp < battle.units[ally].max_hp * 0.8 { return false }
+        if has_role(battle.units[ally], HEALER) && battle.units[ally].mana < battle.units[ally].max_mana * 0.5 { return false }
+    }
+    true
+}
+
+// Healing without an enemy on the table creates no threat.
+priv fn recover(mut battle: Battle, index: u64) {
+    if !has_role(battle.units[index], HEALER) && battle.units[index].class_id != 6 { return }
+    let ally = weakest(battle)
+    if !living(battle, ally) || battle.units[ally].hp > battle.units[ally].max_hp * 0.92 || gap(battle, index, ally) > 280.0 { return }
+    for slot in [3u64, 1] {
+        let kind = ability(battle.units[index].class_id, slot).kind
+        if (kind == .Mend || kind == .Renew) && can_play(battle.units[index], slot) {
+            activate(mut battle, index, slot, ally, false)
+            return
+        }
+    }
+}
+
+priv fn decide_tank(mut battle: Battle, index: u64, mob: u64, ally: u64, health: f64) {
+    if can_play(battle.units[index], 1) {
+        for other in 4..battle.units.len() {
+            let victim = battle.units[other].target
+            if battle.units[other].engaged && living(battle, victim) && !has_role(battle.units[victim], TANK) && gap(battle, index, other) <= 240.0 {
+                activate(mut battle, index, 1, other, false)
+                return
+            }
+        }
+    }
+    let close = gap(battle, index, mob) <= battle.units[index].data.reach
+    // Two mana always stay in reserve for the next taunt.
+    let spare = battle.units[index].mana - 2.0
+    if health < 0.65 && can_play(battle.units[index], 2) && battle.units[ally].shield == 0.0 {
+        activate(mut battle, index, 2, ally, false)
+    } else if close && can_play(battle.units[index], 4) && sweep_count(battle, mob) > 1 {
+        activate(mut battle, index, 4, mob, false)
+    } else if close && can_play(battle.units[index], 5) && spare >= 4.0 && battle.units[mob].frail == 0 && battle.units[mob].hp > 120.0 {
+        activate(mut battle, index, 5, mob, false)
+    } else if close && can_play(battle.units[index], 0) {
+        activate(mut battle, index, 0, mob, false)
+    } else if close && can_play(battle.units[index], 6) && spare >= 14.0 {
+        activate(mut battle, index, 6, index, false)
+    } else if can_play(battle.units[index], 7) && battle.units[index].mana < 10.0 {
+        activate(mut battle, index, 7, index, false)
+    }
+}
+
+priv fn decide_healer(mut battle: Battle, index: u64, mob: u64, ally: u64, health: f64) {
+    let mana = battle.units[index].mana
+    let close = gap(battle, index, mob) <= battle.units[index].data.reach
+    if mana < 30.0 && can_play(battle.units[index], 7) {
+        activate(mut battle, index, 7, index, false)
+    } else if hurt_allies(battle, 0.72) >= 2 && can_play(battle.units[index], 4) {
+        activate(mut battle, index, 4, index, false)
+    } else if health < 0.81 && can_play(battle.units[index], 1) {
+        activate(mut battle, index, 1, ally, false)
+    } else if health < 0.9 && can_play(battle.units[index], 3) {
+        activate(mut battle, index, 3, ally, false)
+    } else if health < 0.65 && can_play(battle.units[index], 2) {
+        activate(mut battle, index, 2, ally, false)
+    } else if !living(battle, 0) && health >= 0.9 && can_play(battle.units[index], 0) && close {
+        activate(mut battle, index, 0, mob, false)
+    } else if health >= 0.9 && mana > 80.0 && close && battle.units[mob].frail == 0 && can_play(battle.units[index], 5) {
+        activate(mut battle, index, 5, mob, false)
+    } else {
+        battle.units[index].action = "Watch"
+    }
+}
+
+// Returns true once a support skill was used. Hybrids go on to deal damage.
+priv fn decide_support(mut battle: Battle, index: u64, mob: u64, ally: u64, health: f64) -> bool {
+    let bard = battle.units[index].class_id == 6
+    let close = gap(battle, index, mob) <= battle.units[index].data.reach
+    if bard && battle.units[index].mana < 28.0 && can_play(battle.units[index], 7) {
+        activate(mut battle, index, 7, index, false)
+    } else if bard && hurt_allies(battle, 0.72) >= 2 && can_play(battle.units[index], 6) {
+        activate(mut battle, index, 6, index, false)
+    } else if bard && health < 0.78 && can_play(battle.units[index], 3) {
+        activate(mut battle, index, 3, ally, false)
+    } else if bard && health < 0.6 && can_play(battle.units[index], 5) && battle.units[ally].shield == 0.0 {
+        activate(mut battle, index, 5, ally, false)
+    } else if battle.units[index].spirit == 0 && can_play(battle.units[index], 1) {
+        activate(mut battle, index, 1, index, false)
+    } else if close && can_play(battle.units[index], 2) && battle.units[mob].frail == 0 {
+        activate(mut battle, index, 2, mob, false)
+    } else if bard && close && can_play(battle.units[index], 0) {
+        activate(mut battle, index, 0, mob, false)
+    } else { return false }
+    true
+}
+
+priv fn decide_damage(mut battle: Battle, index: u64, mob: u64) {
+    if gap(battle, index, mob) > battle.units[index].data.reach { return }
+    let summoner = battle.units[index].class_id == 5
+    let burn = if summoner { 5u64 } else { 1u64 }
+    let power = hit_power(battle.units[index])
+    if battle.units[index].mana < battle.units[index].max_mana * 0.35 && can_play(battle.units[index], 7) {
+        activate(mut battle, index, 7, if summoner || battle.units[index].class_id == 2 { mob } else { index }, false)
+    } else if can_play(battle.units[index], burn) && battle.units[mob].hp > 60.0 {
+        activate(mut battle, index, burn, mob, false)
+    } else if !summoner && can_play(battle.units[index], 2) && battle.units[mob].hp > power && !would_draw(battle, mob, index, power * 2.2) {
+        activate(mut battle, index, 2, mob, false)
+    } else if can_play(battle.units[index], 4) && sweep_count(battle, mob) > 1 && !would_draw(battle, mob, index, power) {
+        activate(mut battle, index, 4, mob, false)
+    } else if can_play(battle.units[index], 0) {
+        activate(mut battle, index, 0, mob, false)
+    }
+}
+
 priv fn decide(mut battle: Battle, index: u64) {
     let tank = has_role(battle.units[index], TANK)
     let mob = if tank { nearest_enemy(battle, index, true) } else { focus_enemy(battle, index) }
     if !living(battle, mob) {
+        if battle.units[index].lockout == 0 { recover(mut battle, index) }
         // AI takes the next pull. A player in the front slot sets the pace.
         if index == 0 || (!living(battle, 0) && index == weakest(battle)) {
-            mob = nearest_enemy(battle, index, false)
-            battle.units[index].action = "Advance"
-        } else {
+            if party_ready(battle) {
+                mob = nearest_enemy(battle, index, false)
+                battle.units[index].action = "Advance"
+            } else { battle.units[index].action = "Recover" }
+        } else if battle.units[index].cast_anim == 0 {
             battle.units[index].action = "Follow"
         }
     }
@@ -100,12 +290,17 @@ priv fn decide(mut battle: Battle, index: u64) {
         approach(mut battle, index, mob, 55.0, 0.0)
         return
     }
+    let danger_zone = area_spell_near(battle, index)
+    if !tank && living(battle, danger_zone) {
+        approach(mut battle, index, danger_zone, enemy_spell(battle.units[danger_zone].class_id).radius + 45.0, 0.0)
+        battle.units[index].action = "Dodge"
+        return
+    }
     position_hero(mut battle, index, mob)
     if !living(battle, mob) || !battle.units[mob].engaged || battle.units[index].lockout > 0 { return }
     let ally = weakest(battle)
     if !living(battle, ally) { return }
     let health = battle.units[ally].hp / battle.units[ally].max_hp
-    let danger = hold_cast(battle, mob, index)
     // Resolve each matching role in urgency order. A paladin's emergency
     // heal takes precedence even if another ally has just drawn aggro.
     if has_role(battle.units[index], HEALER) && health < 0.3 {
@@ -115,28 +310,16 @@ priv fn decide(mut battle: Battle, index: u64) {
             return
         }
     }
-    if tank {
-        if can_play(battle.units[index], 1) {
-            for other in 4..battle.units.len() {
-                let victim = battle.units[other].target
-                if battle.units[other].engaged && living(battle, victim) && !has_role(battle.units[victim], TANK) && gap(battle, index, other) <= 240.0 {
-                    activate(mut battle, index, 1, other, false)
-                    return
-                }
-            }
-        }
-        if health < 0.65 && can_play(battle.units[index], 2) && battle.units[ally].shield == 0.0 {
-            activate(mut battle, index, 2, ally, false)
-        } else if gap(battle, index, mob) <= battle.units[index].data.reach && can_play(battle.units[index], 4) {
-            activate(mut battle, index, 4, mob, false)
-        } else if gap(battle, index, mob) <= battle.units[index].data.reach && can_play(battle.units[index], 0) {
-            activate(mut battle, index, 0, mob, false)
-        } else if can_play(battle.units[index], 7) && battle.units[index].mana < 10.0 {
-            activate(mut battle, index, 7, index, false)
-        }
+    let casting = spell_to_stop(battle, index)
+    if living(battle, casting) {
+        activate(mut battle, index, 3, casting, false)
         return
     }
-    if danger {
+    if tank {
+        decide_tank(mut battle, index, mob, ally, health)
+        return
+    }
+    if hold_cast(battle, mob, index) {
         if ability(battle.units[index].class_id, 6).kind == .Fade && can_play(battle.units[index], 6) {
             activate(mut battle, index, 6, index, false)
         } else {
@@ -145,43 +328,11 @@ priv fn decide(mut battle: Battle, index: u64) {
         return
     }
     if has_role(battle.units[index], HEALER) {
-        if battle.units[index].mana < 30.0 && can_play(battle.units[index], 7) {
-            activate(mut battle, index, 7, index, false)
-        } else if health < 0.81 && can_play(battle.units[index], 1) {
-            activate(mut battle, index, 1, ally, false)
-        } else if health < 0.9 && can_play(battle.units[index], 3) {
-            activate(mut battle, index, 3, ally, false)
-        } else if health < 0.65 && can_play(battle.units[index], 2) {
-            activate(mut battle, index, 2, ally, false)
-        } else if !living(battle,0) && health>=0.9 && can_play(battle.units[index],0) && gap(battle,index,mob)<=battle.units[index].data.reach {
-            activate(mut battle,index,0,mob,false)
-        } else {
-            battle.units[index].action = "Watch"
-        }
+        decide_healer(mut battle, index, mob, ally, health)
         return
     }
-    if has_role(battle.units[index], SUPPORT) {
-        if battle.units[index].spirit == 0 && can_play(battle.units[index], 1) {
-            activate(mut battle, index, 1, index, false)
-            return
-        }
-        if can_play(battle.units[index], 2) && gap(battle, index, mob) <= battle.units[index].data.reach {
-            activate(mut battle, index, 2, mob, false)
-            return
-        }
-        if battle.units[index].class_id == 6 && health < 0.78 && can_play(battle.units[index], 3) {
-            activate(mut battle, index, 3, ally, false)
-            return
-        }
-    }
-    if has_role(battle.units[index], DAMAGE) && gap(battle, index, mob) <= battle.units[index].data.reach {
-        let slot = if battle.units[index].class_id == 5 { 5u64 } else { 1u64 }
-        if can_play(battle.units[index], slot) {
-            activate(mut battle, index, slot, mob, false)
-        } else if can_play(battle.units[index], 0) {
-            activate(mut battle, index, 0, mob, false)
-        }
-    }
+    if has_role(battle.units[index], SUPPORT) && decide_support(mut battle, index, mob, ally, health) { return }
+    if has_role(battle.units[index], DAMAGE) { decide_damage(mut battle, index, mob) }
 }
 
 priv fn move_unit(mut unit: Unit, x: f64, y: f64, speed: f64) {
@@ -214,6 +365,7 @@ priv fn mob_ai(mut battle: Battle, index: u64) {
     let victim = battle.units[index].target
     if !living(battle, victim) { return }
     if gap(battle, index, victim) <= battle.units[index].data.reach {
+        if begin_spell(mut battle, index) { return }
         let x = battle.units[index].x
         let y = battle.units[index].y
         destination(mut battle.units[index], x, y)
@@ -227,6 +379,7 @@ priv fn attack_when_ready(mut battle: Battle, index: u64) {
     let victim = battle.units[index].target
     if !living(battle, victim) || (victim >= 4 && !battle.units[victim].engaged) || battle.units[index].cast_anim > 0 { return }
     if battle.units[index].spirit > 0 && battle.tick % 90 == 0 && gap(battle, index, victim) <= 240.0 {
+        battle.units[index].cause = "Spirit"
         strike(mut battle, index, victim, 0.42)
     }
     if battle.units[index].swing > 0 || !living(battle, victim) || gap(battle, index, victim) > battle.units[index].data.reach { return }
@@ -234,6 +387,7 @@ priv fn attack_when_ready(mut battle: Battle, index: u64) {
     if index < 4 {
         battle.units[index].swing = 255
         battle.units[index].action = "Attack"
+        battle.units[index].cause = "Attack"
         strike(mut battle, index, victim, 0.42)
     } else {
         battle.units[index].swing = 202 + (index % 3) * 10
@@ -272,6 +426,7 @@ priv fn detect_pulls(mut battle: Battle) {
                 }
             }
         }
+        if battle.units[mob].engaged && battle.units[mob].target < 4 { battle.tally[battle.units[mob].target].held += 1 }
         if battle.tick % 120 == 0 { decay(mut battle, mob) }
         if battle.tick % 60 == 0 {
             for index in 0..4u64 {
@@ -302,16 +457,26 @@ priv fn separate(mut battle: Battle) {
     }
 }
 
+priv const RISE_TICKS: u64 = 44
+
+priv fn age_rising(mut battle: Battle) {
+    for entry in mut battle.rising { entry.age += 1 }
+    while battle.rising.len() > 0 && battle.rising[0].age > RISE_TICKS { let _ = battle.rising.try_remove(0) }
+}
+
 pub fn step(mut battle: Battle, dx: f64, dy: f64) {
     if battle.outcome != 0 { return }
     battle.tick += 1
     apply_pulses(mut battle)
     detect_pulls(mut battle)
+    age_rising(mut battle)
+    battle.calm = if nearest_enemy(battle, battle.player, true) == NO_TARGET { battle.calm + 1 } else { 0 }
     for index in 0..battle.units.len() {
         if !living(battle, index) { continue }
         cool(mut battle.units[index])
         if battle.units[index].stun > 0 { continue }
         if index == battle.player {
+            cast_queued(mut battle)
             move_unit(mut battle.units[index], dx, dy, 164.0)
             battle.units[index].target = if battle.selected >= 4 { battle.selected } else { NO_TARGET }
             if battle.units[index].moving && battle.units[index].windup > 0 {
@@ -324,7 +489,8 @@ pub fn step(mut battle: Battle, dx: f64, dy: f64) {
         }
         if battle.units[index].windup > 0 {
             battle.units[index].windup -= 1
-            if battle.units[index].windup == 0 {
+            if battle.units[index].windup == 0 && index >= 4 { release_spell(mut battle, index) }
+            else if battle.units[index].windup == 0 {
                 let slot = battle.units[index].pending
                 let aimed = battle.units[index].aimed
                 activate(mut battle, index, slot, aimed, true)

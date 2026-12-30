@@ -12,26 +12,60 @@ priv fn draw(mut pixels:Vec<u8>,game:Game,pad:Pad,bg:Vec<u8>,arena:Vec<u8>) {
     else if game.screen!=.Playing && game.screen!=.Company { overlay(mut pixels,game,pad) }
 }
 
+/// One running game with its prepared scenery. The desktop loop and the
+/// browser bridge both drive it, so there is a single code path per frame.
+pub struct Session {
+    priv game: Game, priv company: Vec<u8>, priv arena: Vec<u8>, priv pixels: Vec<u8>
+}
+
+pub fn Session.new() -> Session {
+    let company = landscape()
+    menu_sky(mut company)
+    Session { game: new_game(), company: move company, arena: dungeon(), pixels: blank() }
+}
+
+/// Reads one input sample and advances the simulation. Drawing is separate.
+pub fn Session.advance(mut session: Session, pad: Pad) { input(mut session.game,pad) }
+
+pub fn Session.render(mut session: Session, pad: Pad) {
+    draw(mut session.pixels,session.game,pad,session.company,session.arena)
+}
+
+pub fn Session.pixels_view(session: Session) -> [u8] { session.pixels.view_of() }
+
+/// Browsers cannot close their own page, so Quit leads back to the party screen.
+pub fn Session.stay_open(mut session: Session) {
+    if session.game.quit {
+        session.game.quit = false
+        session.game.screen = .Company
+    }
+}
+
+pub fn Session.restore_controls(mut session: Session, source: str) { apply_controls(mut session.game,source) }
+
+/// Control settings to store, or an empty text if nothing changed.
+pub fn Session.take_controls(mut session: Session) -> str {
+    if !session.game.dirty { return "" }
+    session.game.dirty = false
+    controls_text(session.game)
+}
+
 pub fn main() -> u8 {
     provide { Desktop, std.sys.SystemFs, std.sys.SystemStdio } {
-        let game = new_game()
-        load_controls(mut game)
-        let bg = landscape()
-        menu_sky(mut bg)
-        let arena = dungeon()
-        let pixels = blank()
+        let session = Session.new()
+        load_controls(mut session.game)
         if !open_window() { return 1 }
         defer close_window()
         let pad = new_pad()
         while poll(mut pad) {
-            input(mut game,pad)
-            if game.dirty {
-                if !save_controls(game) { std.sys.Stdio.eprintln("Controls changed for this session only. Settings file is not writable.") }
-                game.dirty = false
+            session.advance(pad)
+            if session.game.dirty {
+                if !save_controls(session.game) { std.sys.Stdio.eprintln("Controls changed for this session only. Settings file is not writable.") }
+                session.game.dirty = false
             }
-            if game.quit { break }
-            draw(mut pixels,game,pad,bg,arena)
-            present(pixels)
+            if session.game.quit { break }
+            session.render(pad)
+            present(session.pixels)
         }
     }
     0

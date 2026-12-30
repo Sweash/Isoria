@@ -56,6 +56,9 @@ priv fn change_class(mut game:Game,index:u64,back:bool) {
 
 priv fn start(mut game:Game) {
     game.battle = encounter(game.classes,game.who)
+    // Every attempt rolls its own damage. A session that starts at the same
+    // tick with the same inputs still plays out the same way.
+    game.battle.rng = std.rand.seeded(8347+game.tick)
     game.battle.selected = NO_TARGET
     game.screen = .Playing
     game.cursor = 0
@@ -249,16 +252,6 @@ priv fn play_input(mut game:Game,pad:Pad,dt:f64) {
         let next = pick(game,pad)
         if next==NO_TARGET || game.battle.units[next].hp>0.0 { game.battle.selected = next }
     }
-    if before!=game.battle.selected {
-        game.changed_at = game.battle.tick
-        if aggro_visible(game.battle) {
-            let mob = game.battle.selected
-            for index in 0..4u64 {
-                game.battle.units[mob].prior[index] = game.battle.units[mob].threat[index]
-                game.battle.units[mob].delta[index] = 0.0
-            }
-        }
-    }
     // A tap casts the eighth skill. Holding its key inspects instead.
     if down(pad,game.keys[11]) { game.focus_time += dt }
     game.inspecting = game.focus_time>=0.25 || pad.lt>0.5
@@ -276,6 +269,17 @@ priv fn play_input(mut game:Game,pad:Pad,dt:f64) {
         }
     }
     if !down(pad,game.keys[11]) { game.focus_time = 0.0 }
+    // A skill can pick its own target, so compare after the casts.
+    if before!=game.battle.selected {
+        game.changed_at = game.battle.tick
+        if aggro_visible(game.battle) {
+            let mob = game.battle.selected
+            for index in 0..4u64 {
+                game.battle.units[mob].prior[index] = game.battle.units[mob].threat[index]
+                game.battle.units[mob].delta[index] = 0.0
+            }
+        }
+    }
     let dx = axis_value(pad.lx,game.dead)
     let dy = axis_value(pad.ly,game.dead)
     if down(pad,game.keys[0]) || (down(pad,82) && !game.keys.contains(82)) { dy -= 1.0 }

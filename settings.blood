@@ -6,6 +6,10 @@ priv const PREFS: str = ".isoria-controls"
 
 priv fn load_controls(mut game:Game) needs { std.sys.Fs } {
     let source = std.sys.Fs.read_text(PREFS) ?? ""
+    apply_controls(mut game,source)
+}
+
+priv fn apply_controls(mut game:Game,source:str) {
     let values = source.trim().split(" ")
     if values.len()!=16 || values[0]!="v1" { return }
     let dead = std.num.parse_u64(values[1]) ?? 100
@@ -20,11 +24,15 @@ priv fn load_controls(mut game:Game) needs { std.sys.Fs } {
     game.dead = dead
 }
 
-priv fn save_controls(game:Game) -> bool needs { std.sys.Fs } {
+priv fn controls_text(game:Game) -> str {
     let data = "v1 ${game.dead}"
     for code in game.keys { data.push(" $code") }
     data.push("\n")
-    std.sys.write_text(PREFS,data) catch { std.sys.IoError { .. } => { return false } }
+    data
+}
+
+priv fn save_controls(game:Game) -> bool needs { std.sys.Fs } {
+    std.sys.write_text(PREFS,controls_text(game)) catch { std.sys.IoError { .. } => { return false } }
     true
 }
 

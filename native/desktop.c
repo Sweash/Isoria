@@ -20,6 +20,7 @@ enum {
     SCANCODES = 512, BUTTONS = 21,
     INIT_VIDEO = 0x20, INIT_GAMECONTROLLER = 0x2000,
     CENTER = 0x2fff0000, RESIZABLE = 0x20, HIGHDPI = 0x2000,
+    FULLSCREEN = 0x1001, F11 = 68,
     RENDER_SOFTWARE = 1, RENDER_ACCELERATED = 2,
     ABGR8888 = 0x16762004, STREAMING = 1,
     QUIT = 0x100, WINDOW = 0x200, FOCUS_LOST = 13, WINDOW_CLOSE = 14,
@@ -45,6 +46,8 @@ typedef union {
     X(const char *, GetError, (void)) \
     X(void *, CreateWindow, (const char *, int, int, int, int, uint32_t)) \
     X(void, DestroyWindow, (void *)) \
+    X(int, SetWindowFullscreen, (void *, uint32_t)) \
+    X(int, SetHint, (const char *, const char *)) \
     X(void *, CreateRenderer, (void *, int, uint32_t)) \
     X(int, RenderSetLogicalSize, (void *, int, int)) \
     X(int, RenderClear, (void *)) \
@@ -99,7 +102,7 @@ static struct {
     uint64_t last, deadline, hz, frames, limit;
     const char *capture;
     uint8_t *saved;
-    bool stopped;
+    bool stopped, fullscreen;
 } host;
 
 static void connect_controller(void) {
@@ -143,6 +146,8 @@ bool isoria_open(void) {
     host.renderer = sdl_CreateRenderer(host.window, -1, RENDER_ACCELERATED);
     if (!host.renderer) host.renderer = sdl_CreateRenderer(host.window, -1, RENDER_SOFTWARE);
     if (!host.renderer || sdl_RenderSetLogicalSize(host.renderer, WIDTH, HEIGHT) != 0) goto fail;
+    // Smooth scaling. Without it, a 1080p window doubles only some of the pixels.
+    sdl_SetHint("SDL_RENDER_SCALE_QUALITY", "1");
     host.texture = sdl_CreateTexture(host.renderer, ABGR8888, STREAMING, WIDTH, HEIGHT);
     if (!host.texture) goto fail;
     connect_controller();
@@ -199,6 +204,13 @@ bool isoria_poll(Sample *sample, uint8_t *keys, size_t count) {
             break;
         case KEY_UP:
         case KEY_DOWN:
+            // F11 belongs to the window, so it never reaches the key bindings.
+            if (e.key.code == F11) {
+                if (e.type == KEY_DOWN && !e.key.repeat &&
+                    sdl_SetWindowFullscreen(host.window, host.fullscreen ? 0 : FULLSCREEN) == 0)
+                    host.fullscreen = !host.fullscreen;
+                break;
+            }
             if (!e.key.repeat && (unsigned)e.key.code < SCANCODES)
                 button(keys + e.key.code, e.type == KEY_DOWN);
             break;

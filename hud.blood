@@ -9,6 +9,14 @@ priv fn count_hp(value:f64) -> u64 {
     std.num.max(1u64,(value+0.5).to_u64())
 }
 
+priv fn chaser_count(battle:Battle,hero:u64) -> u64 {
+    let count = 0u64
+    for mob in 4..battle.units.len() {
+        if living(battle,mob) && battle.units[mob].engaged && battle.units[mob].target==hero { count += 1 }
+    }
+    count
+}
+
 priv fn party_frames(mut pixels:Vec<u8>,battle:Battle,pad:Pad) {
     for row in 0..4u64 {
         let index = row_hero(row,battle.player)
@@ -27,6 +35,13 @@ priv fn party_frames(mut pixels:Vec<u8>,battle:Battle,pad:Pad) {
         right_text(mut pixels,225,y+22,"${count_hp(unit.hp)}",0,0xffacab)
         right_text(mut pixels,225,y+39,"${unit.mana.to_u64()}",0,SKY)
         if unit.shield>0.0 { rect(mut pixels,73,y+26,unit.shield.to_i64()*2,3,SKY) }
+        let chasers = chaser_count(battle,index)
+        if chasers>0 {
+            let tint = if has_role(unit,TANK) { 0x3b6fa8u64 } else { 0xb3303bu64 }
+            rect(mut pixels,53,y+39,17,17,INK)
+            rect(mut pixels,54,y+40,15,15,tint)
+            center(mut pixels,62,y+38,"$chasers",0,PAPER,0)
+        }
         if unit.hp<=0.0 { veil(mut pixels,21,y+5,210,50,0x100b1b,103) }
     }
 }
@@ -90,7 +105,8 @@ priv fn aggro(mut pixels:Vec<u8>,game:Game) {
             label(mut pixels,1235,y,"AT",0,GOLD)
         }
     }
-    center(mut pixels,1146,287,if foe.engaged { "HP  ${count_hp(foe.hp)} / ${count_hp(foe.max_hp)}" } else { "Patrolling" },0,PAPER,0)
+    if foe.windup>0 { center(mut pixels,1146,287,"Casting ${foe.action}",0,0xd98bff,0) }
+    else { center(mut pixels,1146,287,if foe.engaged { "HP  ${count_hp(foe.hp)} / ${count_hp(foe.max_hp)}" } else { "Patrolling" },0,PAPER,0) }
 }
 
 priv fn member_stats(mut pixels:Vec<u8>,battle:Battle) {
@@ -106,6 +122,57 @@ priv fn member_stats(mut pixels:Vec<u8>,battle:Battle) {
     label(mut pixels,133,407,"AGI   ${data.agility.to_u64()}",0,PAPER)
     label(mut pixels,32,430,"INT    ${data.intellect.to_u64()}",0,PAPER)
     label(mut pixels,133,430,"WIS   ${data.wisdom.to_u64()}",0,PAPER)
+}
+
+// Newest line at the bottom. Old lines fade, so a quiet fight leaves no clutter.
+priv const NOTE_TICKS: u64 = 480
+
+priv fn threat_log(mut pixels:Vec<u8>,battle:Battle) {
+    let count = battle.notes.len()
+    for at in 0..count {
+        let entry = battle.notes[at]
+        let age = battle.tick-entry.tick
+        if age>NOTE_TICKS { continue }
+        let y = 636-(count-1-at).to_i64()*24
+        let color = match entry.tone { .Good => JADE, .Danger => ROSE, _ => MIST }
+        let shade = if age>NOTE_TICKS-90 { (NOTE_TICKS-age)*2 } else { 180u64 }
+        veil(mut pixels,17,y-2,width(entry.text,0,0)+24,22,INK,shade)
+        rect(mut pixels,17,y-2,3,22,color)
+        label(mut pixels,28,y,entry.text,0,color)
+    }
+}
+
+// Tells the player when to hold back, the same choice the companions make.
+priv fn threat_warning(battle:Battle) -> str {
+    let hero = battle.player
+    if !living(battle,hero) || has_role(battle.units[hero],TANK) { return "" }
+    for mob in 4..battle.units.len() {
+        let foe = battle.units[mob]
+        if foe.engaged && living(battle,mob) && foe.target==hero { return "${foe.name} is after you. Move to the tank or drop threat" }
+    }
+    if battle.selected<4 || !living(battle,battle.selected) { return "" }
+    let foe = battle.units[battle.selected]
+    if !foe.engaged || !living(battle,foe.target) { return "" }
+    let top = foe.threat[foe.target]
+    if top>20.0 && foe.threat[hero]>top*0.85 { return "Your threat is close to the top. Hold your next hit" }
+    ""
+}
+
+priv fn estimate(unit:Unit,skill:Skill) -> str {
+    let power = hit_power(unit)
+    let restore = heal_power(unit)
+    match skill.kind {
+        .Strike => "about ${power.to_u64()} damage"
+        .Blast => "about ${(power*2.2).to_u64()} damage"
+        .Sweep => "about ${(power*0.9).to_u64()} each"
+        .Stagger => "about ${(power*0.65).to_u64()} damage"
+        .Siphon => "about ${(power*0.8).to_u64()} damage"
+        .Burn => "about ${(power*1.5).to_u64()} damage in total"
+        .Mend => "heals ${restore.to_u64()}"
+        .Renew => "heals ${(restore*1.92).to_u64()} in total"
+        .Chorus => "heals ${(restore*0.8).to_u64()} each"
+        _ => ""
+    }
 }
 
 priv fn mission(mut pixels:Vec<u8>,battle:Battle,pad:Pad) {
@@ -144,7 +211,8 @@ priv fn ability_bar(mut pixels:Vec<u8>,game:Game,pad:Pad) {
         let skill = ability(unit.class_id,index)
         let selected = game.hover_slot==index
         let active = unit.last_skill==index && unit.cast_anim>0
-        let border = if selected || active { GOLD } else { 0x6a6270u64 }
+        let queued = battle.queued==index
+        let border = if selected || active || queued { GOLD } else { 0x6a6270u64 }
         if selected { fill(mut pixels,area,0x423629) }
         rect(mut pixels,x+13,y+1,52,52,border)
         skill_icon(mut pixels,skill.kind,x+15,y+3)
@@ -161,13 +229,17 @@ priv fn ability_bar(mut pixels:Vec<u8>,game:Game,pad:Pad) {
     }
     if game.hover_slot<8 {
         let skill = ability(unit.class_id,game.hover_slot)
-        plaque(mut pixels,box_at(382,589,516,70),false)
-        center(mut pixels,640,599,"${skill.name}    /    ${skill.cost.to_u64()} MP    /    ${skill.cooldown/60}s cooldown",1,GOLD,0)
+        let effect = estimate(unit,skill)
+        let gain = if effect.is_empty() { "" } else { "    /    $effect" }
+        plaque(mut pixels,box_at(322,589,636,70),false)
+        center(mut pixels,640,599,"${skill.name}    /    ${skill.cost.to_u64()} MP    /    ${skill.cooldown/60}s cooldown$gain",1,GOLD,0)
         center(mut pixels,640,627,skill.hint,1,PAPER,0)
     } else {
-        let tip = if unit.hp<=0.0 { "Fallen  -  watching companions" }
-            else if unit.windup>0 { "Casting..." }
+        let warning = threat_warning(battle)
+        let tip = if unit.hp<=0.0 { "Fallen. Your companions fight on" }
+            else if unit.windup>0 { ability(unit.class_id,unit.pending).name }
             else if battle.tick<battle.notice_until { battle.notice.clone() }
+            else if !warning.is_empty() { warning.clone() }
             else if battle.selected==NO_TARGET {
                 if game.who==0 && nearest_enemy(battle,battle.player,true)==NO_TARGET {
                     "Select an enemy and taunt to pull"
@@ -179,7 +251,13 @@ priv fn ability_bar(mut pixels:Vec<u8>,game:Game,pad:Pad) {
         if !tip.is_empty() {
             let wide = width(tip,1,0)+44
             veil(mut pixels,640-wide/2,626,wide,33,INK,234)
-            center(mut pixels,640,631,tip,1,if unit.hp<=0.0 { ROSE } else { GOLD },0)
+            let alarm = unit.hp<=0.0 || (!warning.is_empty() && tip==warning)
+            center(mut pixels,640,631,tip,1,if alarm { ROSE } else { GOLD },0)
+            if unit.windup>0 && unit.hp>0.0 {
+                let total = std.f64.max(1.0,unit.windup_total.to_f64())
+                rect(mut pixels,539,657,202,7,INK)
+                meter(mut pixels,box_at(540,658,200,5),total-unit.windup.to_f64(),total,GOLD)
+            }
         }
     }
     let move_keys = if pad.controller { "L stick" } else { "${key_name(game.keys[0])}${key_name(game.keys[1])}${key_name(game.keys[2])}${key_name(game.keys[3])}" }
@@ -200,6 +278,8 @@ priv fn hud(mut pixels:Vec<u8>,game:Game,pad:Pad) {
     mission(mut pixels,game.battle,pad)
     party_frames(mut pixels,game.battle,pad)
     member_stats(mut pixels,game.battle)
+    threat_log(mut pixels,game.battle)
     aggro(mut pixels,game)
-    ability_bar(mut pixels,game,pad)
+    // The fight report takes this place once the attempt is over.
+    if game.screen!=.Victory && game.screen!=.Wipe { ability_bar(mut pixels,game,pad) }
 }

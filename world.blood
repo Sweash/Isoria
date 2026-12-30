@@ -102,6 +102,64 @@ priv fn meter(mut pixels:Vec<u8>,area:ui.Rect,value:f64,limit:f64,color:u64) {
     rect(mut pixels,progress.x.to_i64(),progress.y.to_i64(),progress.w.to_i64(),1,color_at(color,0xffffff,0.42))
 }
 
+// The ground shows where an area spell will land and whom a bolt is aimed at.
+priv fn telegraphs(mut pixels:Vec<u8>,battle:Battle,dx:i64,dy:i64) {
+    for index in 4..battle.units.len() {
+        let mob = battle.units[index]
+        if mob.hp<=0.0 || mob.windup==0 { continue }
+        let x = mob.x.to_i64()+dx
+        let y = mob.y.to_i64()+dy
+        let radius = enemy_spell(mob.class_id).radius.to_i64()
+        let grown = 1.0-mob.windup.to_f64()/std.f64.max(1.0,mob.windup_total.to_f64())
+        if radius>0 {
+            let inner = (radius.to_f64()*grown).to_i64()
+            oval(mut pixels,x,y,radius,radius,0xff5a3c,46)
+            if inner>1 { oval(mut pixels,x,y,inner,inner,0xff7a3c,54) }
+            ring(mut pixels,x,y,radius,radius,2,0xff7a5c)
+        } else if living(battle,mob.aimed) {
+            let victim = battle.units[mob.aimed]
+            line(mut pixels,x,y-30,victim.x.to_i64()+dx,victim.y.to_i64()+dy-30,1,0xc98bff)
+            ring(mut pixels,victim.x.to_i64()+dx,victim.y.to_i64()+dy-2,32,11,2,0xc98bff)
+        }
+    }
+}
+
+priv fn cast_bar(mut pixels:Vec<u8>,unit:Unit,index:u64,x:i64,y:i64) {
+    let color = if index>=4 { 0xd98bffu64 } else { GOLD }
+    let total = std.f64.max(1.0,unit.windup_total.to_f64())
+    rect(mut pixels,x-30,y+13,60,9,0x25212b)
+    meter(mut pixels,box_at(x-29,y+14,58,7),total-unit.windup.to_f64(),total,color)
+    if index>=4 {
+        let wide = width(unit.action,0,0)+12
+        veil(mut pixels,x-wide/2,y-21,wide,19,INK,208)
+        center(mut pixels,x,y-21,unit.action,0,color,0)
+    }
+}
+
+priv fn rising_numbers(mut pixels:Vec<u8>,battle:Battle,dx:i64,dy:i64) {
+    for at in 0..battle.rising.len() {
+        let entry = battle.rising[at]
+        if entry.who>=battle.units.len() { continue }
+        // Several hits in the same moment fan out instead of overlapping.
+        let lane = 0i64
+        for earlier in 0..at {
+            let other = battle.rising[earlier]
+            if other.who==entry.who && other.age<entry.age+14 { lane += 1 }
+        }
+        let shown = (entry.amount+0.5).to_u64()
+        if entry.heal && shown==0 { continue }
+        let unit = battle.units[entry.who]
+        let x = unit.x.to_i64()+dx+((lane+1)/2)*(if lane%2==0 { -26 } else { 26 })+8
+        let y = unit.y.to_i64()+dy-52-entry.age.to_i64()*2/3
+        let text = if entry.heal { "+$shown" } else if shown==0 { "Block" } else { "$shown" }
+        let color = if entry.heal { JADE } else if entry.who<4 { ROSE } else if entry.from==battle.player { GOLD } else { PAPER }
+        let big = entry.from==battle.player || (entry.who<4 && !entry.heal && shown>=25)
+        let face = if big { 1u64 } else { 0u64 }
+        center(mut pixels,x+1,y+2,text,face,INK,0)
+        center(mut pixels,x,y,text,face,color,0)
+    }
+}
+
 priv fn world(mut pixels:Vec<u8>,game:Game,bg:Vec<u8>) {
     let dx = game.cam_x.to_i64()
     let dy = game.cam_y.to_i64()
@@ -111,6 +169,7 @@ priv fn world(mut pixels:Vec<u8>,game:Game,bg:Vec<u8>) {
         for yy in [156i64,404i64,652i64] { flame(mut pixels,xx+dx,yy+dy-112,battle.tick+xx.to_u64()) }
     }
     let order = render_order(battle)
+    let labels: Vec<(u64,u64)> = []
     if game.inspecting && living(battle,battle.player) {
         let hero = battle.units[battle.player]
         let radius = hero.data.reach.to_i64()
@@ -122,11 +181,13 @@ priv fn world(mut pixels:Vec<u8>,game:Game,bg:Vec<u8>) {
             if living(battle,mob.target) {
                 let victim = battle.units[mob.target]
                 line(mut pixels,mob.x.to_i64()+dx,mob.y.to_i64()+dy,victim.x.to_i64()+dx,victim.y.to_i64()+dy,2,ROSE)
+                labels.push((index,mob.target))
             } else {
                 ring(mut pixels,mob.x.to_i64()+dx,mob.y.to_i64()+dy,115,115,1,0xc47a66)
             }
         }
     }
+    telegraphs(mut pixels,battle,dx,dy)
     for index in order {
         let unit = battle.units[index]
         let x = unit.x.to_i64()+dx
@@ -185,12 +246,20 @@ priv fn world(mut pixels:Vec<u8>,game:Game,bg:Vec<u8>) {
         if index==battle.player {
             for inner in 0i64..8 { rect(mut pixels,x-7+inner,y-14+inner,15-2*inner,1,GOLD) }
         }
-        if unit.flash>0 {
-            let shown = (unit.amount+0.5).to_u64()
-            let ty = y-48+unit.flash.to_i64()
-            let text = if unit.heal_flash { "+$shown" } else if shown==0 { "Block" } else { "-$shown" }
-            center(mut pixels,x+11,ty+2,text,1,INK,0)
-            center(mut pixels,x+11,ty,text,1,if unit.heal_flash { JADE } else { PAPER },0)
-        }
+    }
+    // Cast bars and numbers come last, so no other bar can cover them.
+    for index in 0..10u64 {
+        let unit = battle.units[index]
+        if living(battle,index) && unit.windup>0 { cast_bar(mut pixels,unit,index,unit.x.to_i64()+dx,lanes[index]) }
+    }
+    rising_numbers(mut pixels,battle,dx,dy)
+    for pair in labels {
+        let mob = battle.units[pair.0]
+        let x = mob.x.to_i64()+dx
+        let y = lanes[pair.0]-(if mob.windup>0 { 32 } else { 12 })
+        let text = decimal(mob.threat[pair.1])
+        let wide = width(text,0,0)+12
+        veil(mut pixels,x-wide/2,y-10,wide,20,INK,214)
+        center(mut pixels,x,y-9,text,0,ROSE,0)
     }
 }

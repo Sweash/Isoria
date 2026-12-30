@@ -9,6 +9,13 @@ pub const HEALER: u64 = 4
 pub const SUPPORT: u64 = 8
 pub const MOB: u64 = 16
 
+// A press this close to the end of a cooldown or shared lockout still counts.
+// The design allows 150 to 200 ms of input response, 12 ticks are 200 ms.
+pub const QUEUE_WINDOW: u64 = 12
+// Enemies open with weapon attacks and leave room between two spells.
+pub const SPELL_OPENING: u64 = 170
+pub const SPELL_PAUSE: u64 = 420
+
 pub struct Profile {
     pub roles: u64, pub hp: f64, pub mana: f64,
     pub strength: f64, pub agility: f64, pub intellect: f64, pub wisdom: f64,
@@ -40,8 +47,8 @@ pub fn profile(id: u64) -> Profile {
         5 => stats(DAMAGE | SUPPORT, 90.0, 100.0, 6.0, 10.0, 16.0, 11.0, 5.0, 0.0, 195.0, 16),
         6 => stats(SUPPORT, 115.0, 95.0, 7.0, 13.0, 12.0, 14.0, 5.0, 7.0, 210.0, 15),
         7 => stats(MOB | DAMAGE, 150.0, 20.0, 12.0, 10.0, 5.0, 5.0, 6.0, 0.0, 60.0, 36),
-        8 => stats(MOB, 560.0, 80.0, 6.0, 10.0, 18.0, 5.0, 6.0, 0.0, 158.0, 21),
-        _ => stats(MOB, 990.0, 20.0, 20.0, 8.0, 6.0, 4.0, 8.0, 0.0, 67.0, 28)
+        8 => stats(MOB, 720.0, 80.0, 6.0, 10.0, 18.0, 5.0, 10.0, 0.0, 158.0, 21),
+        _ => stats(MOB, 1250.0, 20.0, 20.0, 8.0, 6.0, 4.0, 15.0, 0.0, 67.0, 28)
     }
 }
 
@@ -55,21 +62,43 @@ pub struct Unit {
     pub goal_x: f64, pub goal_y: f64,
     pub cds: Vec<u64>, pub swing: u64, pub lockout: u64, pub think: u64,
     pub action: str, pub target: u64, pub last_target: u64, pub last_skill: u64,
-    pub cast_anim: u64, pub windup: u64, pub pending: u64, pub aimed: u64,
+    pub cast_anim: u64, pub windup: u64, pub windup_total: u64, pub pending: u64, pub aimed: u64,
+    pub cause: str,
     pub flash: u64, pub heal_flash: bool, pub amount: f64,
     pub engaged: bool, pub threat: Vec<f64>, pub delta: Vec<f64>, pub prior: Vec<f64>
 }
 
 @derive(Copy)
 pub struct Pulse {
-    pub owner: u64, pub target: u64, pub heal: bool,
+    pub owner: u64, pub target: u64, pub heal: bool, pub slot: u64,
     pub value: f64, pub next: u64, pub interval: u64, pub expiry: u64
+}
+
+/// A number rising from a unit. `from` is the roster index that caused it.
+@derive(Copy)
+pub struct Rising {
+    pub who: u64, pub from: u64, pub amount: f64, pub heal: bool, pub age: u64
+}
+
+@derive(Copy, Eq)
+pub enum Tone { Plain, Good, Danger }
+
+/// One line of the threat log. It names why an enemy changed its target.
+pub struct Note { pub tick: u64, pub text: str, pub tone: Tone }
+
+/// What one hero contributed. `held` counts ticks as the target of an enemy.
+@derive(Copy)
+pub struct Tally {
+    pub dealt: f64 = 0.0, pub healed: f64 = 0.0, pub taken: f64 = 0.0
+    pub held: u64 = 0, pub interrupts: u64 = 0
 }
 
 pub struct Battle {
     pub units: Vec<Unit>, pub player: u64, pub selected: u64,
     pub outcome: u64, pub tick: u64, pub notice: str, pub notice_until: u64,
-    pub pulses: Vec<Pulse>, pub rng: std.rand.Rng
+    pub pulses: Vec<Pulse>, pub rng: std.rand.Rng,
+    pub rising: Vec<Rising>, pub notes: Vec<Note>, pub tally: Vec<Tally>,
+    pub queued: u64, pub calm: u64
 }
 
 priv fn spawn(id: u64, x: f64, y: f64, index: u64) -> Unit {
@@ -84,7 +113,7 @@ priv fn spawn(id: u64, x: f64, y: f64, index: u64) -> Unit {
         goal_x: x, goal_y: y, cds: Vec.filled(8, 0), swing: 0, lockout: 0, think: 1 + index * 2,
         action: if index < 4 { "Ready" } else { "Patrol" },
         target: NO_TARGET, last_target: NO_TARGET, last_skill: 0, cast_anim: 0,
-        windup: 0, pending: 0, aimed: NO_TARGET, flash: 0, heal_flash: false, amount: 0.0,
+        windup: 0, windup_total: 0, pending: 0, aimed: NO_TARGET, cause: "", flash: 0, heal_flash: false, amount: 0.0,
         engaged: false, threat: Vec.filled(4, 0.0), delta: Vec.filled(4, 0.0), prior: Vec.filled(4, 0.0)
     }
 }
@@ -98,7 +127,9 @@ pub fn encounter(classes: Vec<u64>, player: u64) -> Battle {
         spawn(9, 852.0, 270.0, 8), spawn(9, 937.0, 335.0, 9)
     ]
     Battle { units: move units, player, selected: 4, tick: 0, outcome: 0,
-        notice: "", notice_until: 0, pulses: Vec.with_capacity(24), rng: std.rand.seeded(8347) }
+        notice: "", notice_until: 0, pulses: Vec.with_capacity(24), rng: std.rand.seeded(8347),
+        rising: Vec.with_capacity(24), notes: Vec.with_capacity(6), tally: Vec.filled(4, Tally {}),
+        queued: NO_TARGET, calm: 0 }
 }
 
 priv fn rotate_target(mut battle: Battle, reverse: bool) {
@@ -154,7 +185,7 @@ pub fn ability(id: u64, slot: u64) -> Skill {
         2 => spell("Ward", "Shield one ally for 35 HP", 6, 8, .Ward),
         3 if id == 4 => spell("Mercy", "Heal an ally or the weakest hero", 9, 4, .Mend),
         3 if id == 3 || id == 6 => spell("Renew", "Restore health over 6s", 9, 7, .Renew),
-        3 => spell("Stagger", "Hit and stun one foe for 2s", 5, 10, .Stagger),
+        3 => spell("Stagger", "Stun one foe for 2s and interrupt its spell", 5, 10, .Stagger),
         4 if id == 3 => spell("Radiance", "Heal party. Stand still for 0.6s", 19, 10, .Chorus),
         4 => spell(if tank { "Cleave" } else { "Volley" }, "Hit enemies around target", 6, 8, .Sweep),
         5 if tank || id == 3 => spell("Weaken", "Reduce enemy damage for 7s", 4, 9, .Weaken),
@@ -165,5 +196,19 @@ pub fn ability(id: u64, slot: u64) -> Skill {
         6 => spell("Fade", "Drop half of your threat", 5, 9, .Fade),
         _ if id == 5 || id == 2 => spell("Siphon", "Drain a foe to recover mana", 0, 10, .Siphon),
         _ => spell("Focus", "Restore a third of your mana", 0, 16, .Focus)
+    }
+}
+
+/// An enemy spell. It spends mana when it starts, so an interrupt costs the enemy its spell.
+/// A radius above zero hits every hero around the caster instead of one target.
+pub struct EnemySpell {
+    pub name: str, pub cost: f64, pub windup: u64, pub scale: f64, pub radius: f64
+}
+
+pub fn enemy_spell(class_id: u64) -> EnemySpell {
+    match class_id {
+        7 => EnemySpell { name: "Heavy Blow", cost: 20.0, windup: 54, scale: 1.8, radius: 0.0 }
+        8 => EnemySpell { name: "Shadow Bolt", cost: 26.0, windup: 78, scale: 2.2, radius: 0.0 }
+        _ => EnemySpell { name: "Quake", cost: 20.0, windup: 84, scale: 1.5, radius: 98.0 }
     }
 }

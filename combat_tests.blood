@@ -178,8 +178,8 @@ test "periodic damage and healing tick through expiry with owner threat" {
     let battle = formation()
     pull(mut battle, 4, 0)
     hurt(mut battle, 4, 0, 30.0)
-    add_pulse(mut battle, 1, 4, false, 5.0, 3, 6)
-    add_pulse(mut battle, 2, 0, true, 6.0, 3, 6)
+    add_pulse(mut battle, 1, 4, false, 1, 5.0, 3, 6)
+    add_pulse(mut battle, 2, 0, true, 3, 6.0, 3, 6)
     for time in 1..10u64 {
         battle.tick = time
         apply_pulses(mut battle)
@@ -191,7 +191,7 @@ test "periodic damage and healing tick through expiry with owner threat" {
 
 test "permanent effects stop on death and heals cannot resurrect" {
     let battle = formation()
-    add_pulse(mut battle, 4, 0, false, 90.0, 1, 0)
+    add_pulse(mut battle, 4, 0, false, 0, 90.0, 1, 0)
     for time in 1..4u64 { battle.tick = time; apply_pulses(mut battle) }
     heal(mut battle, 2, 0, 50.0)
     assert battle.units[0].hp == 0.0 && battle.pulses.is_empty()
@@ -308,4 +308,203 @@ test "all player kits spend the listed cost and start each ability cooldown" {
             assert battle.units[0].mana == battle.units[0].max_mana - skill.cost
         }
     }
+}
+
+// Enemy spells, interrupts and the threat log
+
+priv fn duel(class_id: u64) -> Battle {
+    let battle = formation()
+    let mob: u64 = if class_id == 7 { 4 } else if class_id == 8 { 6 } else { 8 }
+    battle.units[0].x = battle.units[mob].x - 40.0
+    battle.units[0].y = battle.units[mob].y
+    taunt(mut battle, mob, 0)
+    battle.units[mob].cds[0] = 0
+    battle
+}
+
+test "an enemy spell spends mana at the start and hits at the end" {
+    let battle = duel(7)
+    assert begin_spell(mut battle, 4)
+    assert battle.units[4].mana == 0.0 && battle.units[4].windup == 54
+    release_spell(mut battle, 4)
+    let expected = hit_power(battle.units[4]) * 1.8
+    assert battle.tally[0].taken >= expected * 0.85 && battle.tally[0].taken <= expected * 1.15
+    assert battle.units[4].cds[0] == SPELL_PAUSE && !begin_spell(mut battle, 4)
+}
+
+test "enemies open a pull with weapon attacks" {
+    let battle = formation()
+    pull(mut battle, 6, 0)
+    assert battle.units[6].cds[0] >= SPELL_OPENING && battle.units[7].cds[0] > battle.units[6].cds[0]
+}
+
+test "stagger interrupts a spell without refunding its mana" {
+    let battle = duel(8)
+    assert begin_spell(mut battle, 6)
+    let mana = battle.units[6].mana
+    battle.selected = 6
+    cast(mut battle, 3)
+    assert battle.units[6].windup == 0 && battle.units[6].stun > 0 && battle.units[6].mana == mana
+    assert battle.tally[0].interrupts == 1
+    assert battle.notes[battle.notes.len() - 1].text == "Knight interrupts Shadow Bolt"
+}
+
+test "quake hits everyone in its circle and nobody outside" {
+    let battle = duel(9)
+    battle.units[1].x = battle.units[8].x + 97.0
+    battle.units[1].y = battle.units[8].y
+    battle.units[2].x = battle.units[8].x
+    battle.units[2].y = battle.units[8].y + 99.0
+    assert begin_spell(mut battle, 8)
+    release_spell(mut battle, 8)
+    assert battle.tally[0].taken > 0.0 && battle.tally[1].taken > 0.0 && battle.tally[2].taken == 0.0
+}
+
+test "back line companions leave the circle while the tank stays" {
+    let battle = duel(9)
+    battle.units[1].x = battle.units[8].x
+    battle.units[1].y = battle.units[8].y + 60.0
+    assert begin_spell(mut battle, 8)
+    battle.units[0].cds[3] = 300
+    battle.units[1].cds[3] = 300
+    decide(mut battle, 1)
+    assert battle.units[1].action == "Dodge"
+    let away = battle.units[1].goal_y - battle.units[8].y
+    assert away > 98.0
+    decide(mut battle, 0)
+    assert battle.units[0].action != "Dodge"
+}
+
+test "the log names the hero and the action behind a target change" {
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    change_threat(mut battle, 4, 0, 10.0)
+    battle.units[2].cause = "Mend"
+    change_threat(mut battle, 4, 2, 20.0)
+    assert battle.notes[0].text == "Priest draws Bone Knight I (Mend)" && battle.notes[0].tone == .Danger
+    battle.units[0].cause = "Taunt"
+    taunt(mut battle, 4, 0)
+    assert battle.notes[1].text == "Knight holds Bone Knight I (Taunt)" && battle.notes[1].tone == .Good
+    hurt(mut battle, 4, 0, 900.0)
+    assert battle.notes[2].text == "Bone Knight I turns to Priest"
+    for _ in 0..20u64 { note(mut battle, "line", .Plain) }
+    assert battle.notes.len() == 5
+}
+
+// Input and companions
+
+test "a press within the last 200 ms of the lockout still counts" {
+    let battle = duel(7)
+    battle.selected = 4
+    battle.units[0].lockout = QUEUE_WINDOW + 1
+    cast(mut battle, 0)
+    assert battle.queued == NO_TARGET
+    battle.units[0].lockout = QUEUE_WINDOW
+    cast(mut battle, 0)
+    assert battle.queued == 0 && battle.units[0].cds[0] == 0
+    for _ in 0..QUEUE_WINDOW { step(mut battle, 0.0, 0.0) }
+    assert battle.queued == NO_TARGET && battle.units[0].cds[0] > 0
+}
+
+test "a hostile skill without a target assists but never wakes a resting group" {
+    let battle = encounter([0, 2, 3, 5], 1)
+    battle.selected = NO_TARGET
+    battle.units[1].x = 560.0
+    cast(mut battle, 0)
+    assert battle.units[1].cds[0] == 0 && !battle.units[4].engaged
+    pull(mut battle, 4, 0)
+    battle.units[0].target = 5
+    cast(mut battle, 0)
+    assert battle.selected == 5 && battle.units[1].cds[0] > 0
+}
+
+test "the companion tank waits for a hurt party but not forever" {
+    let battle = encounter([0, 2, 3, 5], 1)
+    battle.units[2].hp = 30.0
+    decide(mut battle, 0)
+    assert battle.units[0].action == "Recover" && battle.units[0].target == NO_TARGET
+    decide(mut battle, 2)
+    assert battle.pulses.len() == 1
+    battle.calm = REST_LIMIT
+    decide(mut battle, 0)
+    assert battle.units[0].action == "Advance"
+}
+
+test "companions never sweep into a resting group" {
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    assert sweep_count(battle, 4) == 2
+    battle.units[6].x = battle.units[4].x + 60.0
+    battle.units[6].y = battle.units[4].y
+    assert sweep_count(battle, 4) == 0
+}
+
+test "support stands with the ally closest to drawing an enemy" {
+    let battle = formation()
+    taunt(mut battle, 4, 0)
+    change_threat(mut battle, 4, 0, 99.0)
+    change_threat(mut battle, 4, 1, 10.0)
+    change_threat(mut battle, 4, 2, 40.0)
+    assert most_threatened(battle, 3) == 2
+}
+
+test "a heavy hit waits if it would pass the tank" {
+    let battle = formation()
+    taunt(mut battle, 4, 0)
+    change_threat(mut battle, 4, 0, 60.0)
+    assert would_draw(battle, 4, 1, 80.0) && !would_draw(battle, 4, 1, 20.0)
+}
+
+test "the report adds up damage, healing and enemy focus" {
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    hurt(mut battle, 1, 4, 30.0)
+    hurt(mut battle, 4, 0, 20.0)
+    heal(mut battle, 2, 0, 50.0)
+    detect_pulls(mut battle)
+    assert battle.tally[1].dealt == 30.0 && battle.tally[0].taken == 20.0 && battle.tally[2].healed == 20.0
+    // One enemy follows the wizard's damage, the other one the priest's healing.
+    assert battle.tally[1].held == 1 && battle.tally[2].held == 1
+}
+
+// The plan asks for companions that hold their own and for composition as the
+// difficulty. A plain player with a dedicated healer should win nearly always.
+priv fn plain_player(mut battle: Battle, time: u64) {
+    let hero = battle.player
+    let foe = focus_enemy(battle, hero)
+    battle.selected = foe
+    let across: f64 = 0.0
+    let down: f64 = 0.0
+    if living(battle, foe) && gap(battle, hero, foe) > battle.units[hero].data.reach * 0.85 {
+        across = battle.units[foe].x - battle.units[hero].x
+        down = battle.units[foe].y - battle.units[hero].y
+    }
+    if time % 12 == 0 { cast(mut battle, (time / 12) % 8) }
+    step(mut battle, across, down)
+}
+
+test "a plain player wins several differently rolled attempts" {
+    for seed in 1..6u64 {
+        let battle = encounter([0, 2, 3, 5], 1)
+        battle.rng = std.rand.seeded(seed)
+        for time in 0..24000u64 {
+            plain_player(mut battle, time)
+            if battle.outcome != 0 { break }
+        }
+        assert battle.outcome == 1
+    }
+}
+
+test "a healer who does nothing usually loses the party" {
+    let losses: u64 = 0
+    for seed in 1..6u64 {
+        let battle = encounter([0, 2, 3, 5], 2)
+        battle.rng = std.rand.seeded(seed)
+        for _ in 0..24000u64 {
+            step(mut battle, 0.0, 0.0)
+            if battle.outcome != 0 { break }
+        }
+        if battle.outcome == 2 { losses += 1 }
+    }
+    assert losses >= 3
 }
