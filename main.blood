@@ -1,37 +1,37 @@
 namespace isoria
 
-priv fn draw(mut p:Vec<u8>,g:Game,pad:Pad,bg:Vec<u8>,arena:Vec<u8>) {
-    if g.screen==.Company || (g.screen==.Controls && g.back==.Company) {
-        p.copy_from_slice(0,bg,0,bg.len())
-        company_view(mut p,g,pad)
+priv fn draw(mut pixels:Vec<u8>,game:Game,pad:Pad,bg:Vec<u8>,arena:Vec<u8>) {
+    if game.screen==.Company || (game.screen==.Controls && game.back==.Company) {
+        pixels.copy_from_slice(0,bg,0,bg.len())
+        company_view(mut pixels,game,pad)
     } else {
-        world(mut p,g,arena)
-        hud(mut p,g,pad)
+        world(mut pixels,game,arena)
+        hud(mut pixels,game,pad)
     }
-    if g.screen==.Controls { control_view(mut p,g,pad) }
-    else if g.screen!=.Playing && g.screen!=.Company { overlay(mut p,g,pad) }
+    if game.screen==.Controls { control_view(mut pixels,game,pad) }
+    else if game.screen!=.Playing && game.screen!=.Company { overlay(mut pixels,game,pad) }
 }
 
 pub fn main() -> u8 {
     provide { Desktop, std.sys.SystemFs, std.sys.SystemStdio } {
-        let g = new_game()
-        load_controls(mut g)
+        let game = new_game()
+        load_controls(mut game)
         let bg = landscape()
         menu_sky(mut bg)
         let arena = dungeon()
-        let p = blank()
+        let pixels = blank()
         if !open_window() { return 1 }
         defer close_window()
         let pad = new_pad()
         while poll(mut pad) {
-            input(mut g,pad)
-            if g.dirty {
-                if !save_controls(g) { std.sys.Stdio.eprintln("Controls changed for this session only. Settings file is not writable.") }
-                g.dirty = false
+            input(mut game,pad)
+            if game.dirty {
+                if !save_controls(game) { std.sys.Stdio.eprintln("Controls changed for this session only. Settings file is not writable.") }
+                game.dirty = false
             }
-            if g.quit { break }
-            draw(mut p,g,pad,bg,arena)
-            present(p)
+            if game.quit { break }
+            draw(mut pixels,game,pad,bg,arena)
+            present(pixels)
         }
     }
     0

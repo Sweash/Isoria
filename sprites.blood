@@ -47,7 +47,7 @@ priv fn pigment(id:u64, glyph:u8) -> u64 {
 
 // Read a static mask by horizontal runs. Dots are transparent, 1..4
 // are dyes shared between cape, tabard and helm for the same class.
-priv fn stamp(mut p:Vec<u8>, d:Doll, x:i64, y:i64, mask:str) {
+priv fn stamp(mut pixels:Vec<u8>, doll:Doll, x:i64, y:i64, mask:str) {
     let at = if mask.starts_with("\n") { 1u64 } else { 0u64 }
     let row = y
     let col = x
@@ -66,28 +66,28 @@ priv fn stamp(mut p:Vec<u8>, d:Doll, x:i64, y:i64, mask:str) {
             at += 1
         }
         if glyph != '.' {
-            let left = if d.mirror { -col } else { start }
-            rect(mut p, d.x + left*d.scale, d.y + row*d.scale, (col-start)*d.scale, d.scale, pigment(d.id,glyph))
+            let left = if doll.mirror { -col } else { start }
+            rect(mut pixels, doll.x + left*doll.scale, doll.y + row*doll.scale, (col-start)*doll.scale, doll.scale, pigment(doll.id,glyph))
         }
     }
 }
 
-priv fn sprite(mut p: Vec<u8>, id:u64, x:i64, y:i64, scale:i64, dx:i64, dy:i64, tick:u64, walking:bool, attacking:bool) {
+priv fn sprite(mut pixels: Vec<u8>, id:u64, x:i64, y:i64, scale:i64, dx:i64, dy:i64, tick:u64, walking:bool, attacking:bool) {
     let step = (tick / 7) % 4
     let stride: i64 = if walking && step == 1 { 1 } else if walking && step == 3 { -1 } else { 0 }
     let lift: i64 = if stride != 0 || (!walking && (tick + id*5)%88 < 30) { -1 } else { 0 }
     let side: i64 = if dx == 0 { 0 } else if dy == 0 { 2 } else { 1 }
-    let d = Doll { x, y, scale, id, mirror: dx < 0, side, back: dy < 0, lift }
-    dress(mut p,d,stride,attacking)
+    let doll = Doll { x, y, scale, id, mirror: dx < 0, side, back: dy < 0, lift }
+    dress(mut pixels,doll,stride,attacking)
 }
 
-priv fn portrait(mut p: Vec<u8>, id:u64, x:i64, y:i64) {
-    let d = Doll { x:x+22, y:y+66, scale:2, id, mirror:false, side:0, back:false, lift:0 }
-    head(mut p,d)
+priv fn portrait(mut pixels: Vec<u8>, id:u64, x:i64, y:i64) {
+    let doll = Doll { x:x+22, y:y+66, scale:2, id, mirror:false, side:0, back:false, lift:0 }
+    head(mut pixels,doll)
 }
 
-priv fn boot(mut p:Vec<u8>,d:Doll,x:i64,y:i64) {
-    stamp(mut p,d,x-2,y-6,"""
+priv fn boot(mut pixels:Vec<u8>,doll:Doll,x:i64,y:i64) {
+    stamp(mut pixels,doll,x-2,y-6,"""
 .kkkk
 .knmk
 .kobk
@@ -97,8 +97,8 @@ kkkkkk
 """)
 }
 
-priv fn mantle(mut p:Vec<u8>,d:Doll) {
-    stamp(mut p,d,-9-d.side,-16+d.lift,"""
+priv fn mantle(mut pixels:Vec<u8>,doll:Doll) {
+    stamp(mut pixels,doll,-9-doll.side,-16+doll.lift,"""
 ....kkkkkkkkkk
 ...k4333222221k
 ...k4333322211k
@@ -118,21 +118,21 @@ kk.k....kk....kk
 """)
 }
 
-priv fn dress(mut p: Vec<u8>,d:Doll,stride:i64,attacking:bool) {
-    let y = d.lift
+priv fn dress(mut pixels: Vec<u8>,doll:Doll,stride:i64,attacking:bool) {
+    let y = doll.lift
     let lunge = if attacking { 2i64 } else { 0 }
-    let stride_x = if d.side == 0 { 0i64 } else { stride*2 }
-    let stride_y = if d.side == 2 { 0i64 } else { -stride }
+    let stride_x = if doll.side == 0 { 0i64 } else { stride*2 }
+    let stride_y = if doll.side == 2 { 0i64 } else { -stride }
     let left = if stride > 0 { -1i64 } else { 0 }
     let right = if stride < 0 { -1i64 } else { 0 }
-    let plate = d.id == 0 || d.id == 4 || d.id == 7
-    let robe = d.id == 2 || d.id == 3 || d.id == 5 || d.id == 8
-    if !d.back { mantle(mut p,d) }
-    boot(mut p,d,-4-stride_x,left+stride_y)
-    boot(mut p,d,2+stride_x+lunge,right-stride_y)
-    if d.back { gear(mut p,d,attacking) }
+    let plate = doll.id == 0 || doll.id == 4 || doll.id == 7
+    let robe = doll.id == 2 || doll.id == 3 || doll.id == 5 || doll.id == 8
+    if !doll.back { mantle(mut pixels,doll) }
+    boot(mut pixels,doll,-4-stride_x,left+stride_y)
+    boot(mut pixels,doll,2+stride_x+lunge,right-stride_y)
+    if doll.back { gear(mut pixels,doll,attacking) }
     if plate {
-        stamp(mut p,d,-10,y-16,"""
+        stamp(mut pixels,doll,-10,y-16,"""
 ......kkkkkkkk
 ...kkk33333322kkk
 .kkwhsko4222bkhsskk
@@ -147,15 +147,15 @@ kgyggokssg3gsskogggk
 ...ksmnnok21kommsk
 ....kkk.khkkk.kkk
 """)
-        stamp(mut p,d,-5,y-15,"""
+        stamp(mut pixels,doll,-5,y-15,"""
 k43333332k
 .k443322k
 ..k3221k
 ...k11k
 ....kk
 """)
-    } else if d.id == 9 {
-        stamp(mut p,d,-12,y-17,"""
+    } else if doll.id == 9 {
+        stamp(mut pixels,doll,-12,y-17,"""
 .....kkkkkkkkkkkkkk
 ..kkk44333333222222kkk
 .ksssk222222222222ksssk
@@ -174,7 +174,7 @@ kbokkk1bb1ooo111b1kkkobk
 ....kkk.kk.kk.kkkk
 """)
     } else {
-        stamp(mut p,d,-9,y-16,"""
+        stamp(mut pixels,doll,-9,y-16,"""
 .....kkkkkkkk
 ....k43221112k
 ..kk433ooogg21kk
@@ -191,7 +191,7 @@ kdbk322g2222obkdbk
 ....kkk..kk.kk
 """)
         if robe {
-            stamp(mut p,d,-7,y-8,"""
+            stamp(mut pixels,doll,-7,y-8,"""
 ..kgygggggbk
 ..k432ooy21k
 ..k322ogy11k
@@ -202,8 +202,8 @@ kgoggoogoogobk
 .kkkkkkkkkkkk
 """)
         }
-        if d.id == 3 {
-            stamp(mut p,d,-7,y-14,"""
+        if doll.id == 3 {
+            stamp(mut pixels,doll,-7,y-14,"""
 khsgkhhhhgsshk
 kwogkwghhgohhk
 khggkhgggggshk
@@ -221,22 +221,22 @@ kggoogyyoogook
 """)
         }
     }
-    if d.back {
-        mantle(mut p,d)
-        crest(mut p,d)
+    if doll.back {
+        mantle(mut pixels,doll)
+        crest(mut pixels,doll)
     }
-    if !d.back { gear(mut p,d,attacking) }
-    let top = d
-    if (attacking || d.back || d.side == 2) && d.side > 0 { top.x += if d.mirror { -d.scale } else { d.scale } }
-    head(mut p,top)
+    if !doll.back { gear(mut pixels,doll,attacking) }
+    let top = doll
+    if (attacking || doll.back || doll.side == 2) && doll.side > 0 { top.x += if doll.mirror { -doll.scale } else { doll.scale } }
+    head(mut pixels,top)
 }
 
 // Stitch a crest into the back so classes stay distinct facing away.
-priv fn crest(mut p:Vec<u8>,d:Doll) {
-    let x = -4-d.side
-    let y = -12+d.lift
-    match d.id {
-        0 | 4 => stamp(mut p,d,x,y,"""
+priv fn crest(mut pixels:Vec<u8>,doll:Doll) {
+    let x = -4-doll.side
+    let y = -12+doll.lift
+    match doll.id {
+        0 | 4 => stamp(mut pixels,doll,x,y,"""
 ...yy
 .ggooggo
 .g1yy1go
@@ -245,7 +245,7 @@ priv fn crest(mut p:Vec<u8>,d:Doll) {
 ..oggoo
 ...go
 """)
-        1 => stamp(mut p,d,x-1,y-2,"""
+        1 => stamp(mut pixels,doll,x-1,y-2,"""
 ..w..w..w
 .hshhshhsh
 .hshhshhsh
@@ -257,7 +257,7 @@ priv fn crest(mut p:Vec<u8>,d:Doll) {
 ..kobbbok
 ...kkkkk
 """)
-        3 => stamp(mut p,d,x,y,"""
+        3 => stamp(mut pixels,doll,x,y,"""
 ...wg
 ...og
 yygyyggy
@@ -266,7 +266,7 @@ yygyyggy
 ...yg
 ...go
 """)
-        2 | 5 => stamp(mut p,d,x,y,"""
+        2 | 5 => stamp(mut pixels,doll,x,y,"""
 ...og
 ..g..o
 .g....o
@@ -276,7 +276,7 @@ g..44..o
 ..g..o
 ...go
 """)
-        6 => stamp(mut p,d,x,y,"""
+        6 => stamp(mut pixels,doll,x,y,"""
 ..wygggg
 ..y....g
 ..g....g
@@ -284,7 +284,7 @@ g..44..o
 ygg..goo
 goo
 """)
-        _ => stamp(mut p,d,x,y,"""
+        _ => stamp(mut pixels,doll,x,y,"""
 k.hssm.k
 khhhssmk
 .sknnkm

@@ -34,46 +34,46 @@ pub fn open_window() -> bool needs { Desktop } { Desktop.open() }
 pub fn close_window() needs { Desktop } { Desktop.close() }
 pub fn present(pixels: [u8]) needs { Desktop } { Desktop.present(pixels) }
 
-pub fn poll(mut p: Pad) -> bool needs { Desktop } {
-    let s = NativeSample {
+pub fn poll(mut pad: Pad) -> bool needs { Desktop } {
+    let source = NativeSample {
         mx: -1, my: -1, dx: 0, dy: 0, click: false, drag: false, lost: false, controller: false,
         dt: 0.0, lx: 0.0, ly: 0.0, rx: 0.0, ry: 0.0, lt: 0.0
     }
-    if !Desktop.poll(mut s, mut p.keys) { return false }
-    p.mx = s.mx
-    p.my = s.my
-    p.dx = s.dx
-    p.dy = s.dy
-    p.click = s.click
-    p.drag = s.drag
-    p.lost = s.lost
-    p.controller = s.controller
-    p.dt = s.dt
-    p.lx = s.lx
-    p.ly = s.ly
-    p.rx = s.rx
-    p.ry = s.ry
-    p.lt = s.lt
+    if !Desktop.poll(mut source, mut pad.keys) { return false }
+    pad.mx = source.mx
+    pad.my = source.my
+    pad.dx = source.dx
+    pad.dy = source.dy
+    pad.click = source.click
+    pad.drag = source.drag
+    pad.lost = source.lost
+    pad.controller = source.controller
+    pad.dt = source.dt
+    pad.lx = source.lx
+    pad.ly = source.ly
+    pad.rx = source.rx
+    pad.ry = source.ry
+    pad.lt = source.lt
     true
 }
 
 // SDL scancodes [0,512), then controller buttons. Edge bits are latched so
 // even a short tap wholly inside one frame registers both press and release.
-pub fn down(p: Pad, code: u64) -> bool {
-    code < p.keys.len() && p.keys[code] & 1 != 0
+pub fn down(pad: Pad, code: u64) -> bool {
+    code < pad.keys.len() && pad.keys[code] & 1 != 0
 }
 
-pub fn pressed(p: Pad, code: u64) -> bool {
-    code < p.keys.len() && p.keys[code] & 2 != 0
+pub fn pressed(pad: Pad, code: u64) -> bool {
+    code < pad.keys.len() && pad.keys[code] & 2 != 0
 }
 
-pub fn released(p: Pad, code: u64) -> bool {
-    code < p.keys.len() && p.keys[code] & 4 != 0
+pub fn released(pad: Pad, code: u64) -> bool {
+    code < pad.keys.len() && pad.keys[code] & 4 != 0
 }
 
-pub fn first_pressed(p: Pad) -> u64 {
+pub fn first_pressed(pad: Pad) -> u64 {
     for code in 4u64..512u64 {
-        if pressed(p, code) { return code }
+        if pressed(pad, code) { return code }
     }
     0
 }
@@ -98,11 +98,11 @@ pub fn key_name(code: u64) -> str {
 }
 
 test "a quick keyboard tap and gamepad input occupy different keys" {
-    let p = new_pad()
-    p.keys[9] = 6
-    p.keys[512] = 3
-    assert first_pressed(p) == 9 && key_name(9) == "F"
-    assert pressed(p, 9) && released(p, 9) && !down(p, 9)
-    assert down(p, 512) && pressed(p, 512) && !released(p, 512)
-    assert !down(p, 5000) && key_name(29) == "Z" && key_name(39) == "0"
+    let pad = new_pad()
+    pad.keys[9] = 6
+    pad.keys[512] = 3
+    assert first_pressed(pad) == 9 && key_name(9) == "F"
+    assert pressed(pad, 9) && released(pad, 9) && !down(pad, 9)
+    assert down(pad, 512) && pressed(pad, 512) && !released(pad, 512)
+    assert !down(pad, 5000) && key_name(29) == "Z" && key_name(39) == "0"
 }

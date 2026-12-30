@@ -2,31 +2,31 @@ namespace isoria
 
 // Hand-pixelled heraldry and spell tiles. The three inks (s/m/b) shift hue
 // per technique, sharing a dark contour and warm metal and gleam accents.
-priv fn paint_icon(mut p: Vec<u8>, x: i64, y: i64, scale: i64, top: u64, base: u64,
+priv fn paint_icon(mut target: Vec<u8>, x: i64, y: i64, scale: i64, top: u64, base: u64,
               shade: u64, mid: u64, bright: u64, pixels: str) {
-    let n = if scale == 3 { 16i64 } else { 12i64 }
-    assert pixels.len() == (n * (n + 1) - 1).to_u64()
-    for j in 0i64..n {
+    let size = if scale == 3 { 16i64 } else { 12i64 }
+    assert pixels.len() == (size * (size + 1) - 1).to_u64()
+    for row in 0i64..size {
         if top != 0 {
-            let bg = color_at(top, base, j.to_f32() / 15.0)
-            rect(mut p, x, y + j * scale, n * scale, scale, bg)
+            let bg = color_at(top, base, row.to_f32() / 15.0)
+            rect(mut target, x, y + row * scale, size * scale, scale, bg)
         }
-        for i in 0i64..n {
-            let ink = pixels.byte((j * (n + 1) + i).to_u64())
+        for column in 0i64..size {
+            let ink = pixels.byte((row * (size + 1) + column).to_u64())
             if ink == '.' { continue }
             let color: u64 = match ink {
                 'k' => 0x160f25, 's' => shade, 'm' => mid, 'b' => bright,
                 'h' => 0xfff0b5, 'w' => 0xfffefa, 'a' => 0xffce52,
                 'o' => 0xdd7936, 'p' => 0x8c4126, 'r' => 0x95222c, _ => 0xf29a25
             }
-            rect(mut p, x + i * scale, y + j * scale, scale, scale, color)
+            rect(mut target, x + column * scale, y + row * scale, scale, scale, color)
         }
     }
 }
 
-priv fn role_icon(mut p: Vec<u8>, role: u64, x: i64, y: i64) {
+priv fn role_icon(mut pixels: Vec<u8>, role: u64, x: i64, y: i64) {
     match role {
-        0 => paint_icon(mut p, x, y, 2, 0, 0, 0x184785, 0x438ac3, 0x80ccff, """
+        0 => paint_icon(mut pixels, x, y, 2, 0, 0, 0x184785, 0x438ac3, 0x80ccff, """
             .....ww.....
             ..wwwbbbbb..
             .wbbbmmsmsb.
@@ -40,7 +40,7 @@ priv fn role_icon(mut p: Vec<u8>, role: u64, x: i64, y: i64) {
             ....sbbm....
             .....ss.....
             """),
-        1 => paint_icon(mut p, x, y, 2, 0, 0, 0x8f2f25, 0xdb6232, 0xff9a64, """
+        1 => paint_icon(mut pixels, x, y, 2, 0, 0, 0x8f2f25, 0xdb6232, 0xff9a64, """
             ww........ww
             wbb......bbw
             .bwm....mwb.
@@ -54,7 +54,7 @@ priv fn role_icon(mut p: Vec<u8>, role: u64, x: i64, y: i64) {
             .bm......mb.
             .b........b.
             """),
-        2 => paint_icon(mut p, x, y, 2, 0, 0, 0x185f54, 0x34ac89, 0x74e5bb, """
+        2 => paint_icon(mut pixels, x, y, 2, 0, 0, 0x185f54, 0x34ac89, 0x74e5bb, """
             .....ww.....
             ....wbbb....
             ....wbbm....
@@ -68,7 +68,7 @@ priv fn role_icon(mut p: Vec<u8>, role: u64, x: i64, y: i64) {
             ....bbbm....
             .....mm.....
             """),
-        _ => paint_icon(mut p, x, y, 2, 0, 0, 0x6b37a9, 0x9c6ed2, 0xcda2ff, """
+        _ => paint_icon(mut pixels, x, y, 2, 0, 0, 0x6b37a9, 0x9c6ed2, 0xcda2ff, """
             .........ww.
             ......wwwbb.
             ...wwwbbbbb.
@@ -85,9 +85,9 @@ priv fn role_icon(mut p: Vec<u8>, role: u64, x: i64, y: i64) {
     }
 }
 
-priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
+priv fn skill_icon(mut pixels: Vec<u8>, kind: Technique, x: i64, y: i64) {
     match kind {
-        .Strike => paint_icon(mut p, x, y, 3, 0x8d4122, 0x2b1326, 0x4c647c, 0x88aac7, 0xc2e5f6, """
+        .Strike => paint_icon(mut pixels, x, y, 3, 0x8d4122, 0x2b1326, 0x4c647c, 0x88aac7, 0xc2e5f6, """
             ................
             ...........khhh.
             ..........khwhm.
@@ -105,7 +105,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             .haak...........
             ................
             """),
-        .Taunt => paint_icon(mut p, x, y, 3, 0x8e231e, 0x281027, 0x8d2526, 0xd54429, 0xff7732, """
+        .Taunt => paint_icon(mut pixels, x, y, 3, 0x8e231e, 0x281027, 0x8d2526, 0xd54429, 0xff7732, """
             .........a......
             .kb....kka...bk.
             .kob..kaahk.bok.
@@ -123,7 +123,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             .....kmmmmk.....
             .......kk.......
             """),
-        .Ward => paint_icon(mut p, x, y, 3, 0x2058a4, 0x17183e, 0x243b83, 0x266dd0, 0x63cbff, """
+        .Ward => paint_icon(mut pixels, x, y, 3, 0x2058a4, 0x17183e, 0x243b83, 0x266dd0, 0x63cbff, """
             .......hh.......
             .....haaahh.....
             ..hhagsbbsaahh..
@@ -141,7 +141,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ......ahoa......
             .......aa.......
             """),
-        .Mend => paint_icon(mut p, x, y, 3, 0x147766, 0x152740, 0x80234a, 0xe0375b, 0xff7c7b, """
+        .Mend => paint_icon(mut pixels, x, y, 3, 0x147766, 0x152740, 0x80234a, 0xe0375b, 0xff7c7b, """
             ....b...........
             ...bhb.....a....
             ....b.....aha...
@@ -159,7 +159,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ..b....kk....b..
             ................
             """),
-        .Sweep => paint_icon(mut p, x, y, 3, 0x145395, 0x1f1541, 0x4059a4, 0x51a9ef, 0x97fbff, """
+        .Sweep => paint_icon(mut pixels, x, y, 3, 0x145395, 0x1f1541, 0x4059a4, 0x51a9ef, 0x97fbff, """
             ................
             .......mmmbbhh..
             .....mmbbhhwwbs.
@@ -177,7 +177,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             .......ssmmmbbm.
             ................
             """),
-        .Weaken => paint_icon(mut p, x, y, 3, 0x56327f, 0x221632, 0x3d724f, 0x80c849, 0xd9f88b, """
+        .Weaken => paint_icon(mut pixels, x, y, 3, 0x56327f, 0x221632, 0x3d724f, 0x80c849, 0xd9f88b, """
             ................
             ...m..kkkk...b..
             ..mh.kbbbbkk.mm.
@@ -195,7 +195,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ......kkkkk.....
             ................
             """),
-        .Stagger => paint_icon(mut p, x, y, 3, 0x953427, 0x341628, 0x525079, 0x9589bb, 0xebe3ea, """
+        .Stagger => paint_icon(mut pixels, x, y, 3, 0x953427, 0x341628, 0x525079, 0x9589bb, 0xebe3ea, """
             ......hhk.......
             .....hbwbhk...a.
             ....hbbmmbhhkaha
@@ -213,7 +213,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ..kkk...aha.....
             .........a......
             """),
-        .Rally => paint_icon(mut p, x, y, 3, 0x9c5e28, 0x4b1623, 0x97253b, 0xe2333e, 0xff8e60, """
+        .Rally => paint_icon(mut pixels, x, y, 3, 0x9c5e28, 0x4b1623, 0x97253b, 0xe2333e, 0xff8e60, """
             ...h............
             ..aha....bb.....
             ..koahhabbha....
@@ -231,7 +231,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ...p............
             ................
             """),
-        .Burn => paint_icon(mut p, x, y, 3, 0x772435, 0x321229, 0xb6241d, 0xfa5415, 0xffa329, """
+        .Burn => paint_icon(mut pixels, x, y, 3, 0x772435, 0x321229, 0xb6241d, 0xfa5415, 0xffa329, """
             .......b........
             .....b.bb....m..
             ......bbmb...b..
@@ -249,7 +249,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ....ssmbbbbm....
             ......ssss......
             """),
-        .Blast => paint_icon(mut p, x, y, 3, 0x146489, 0x261942, 0x324cb7, 0x408bf1, 0x89ecff, """
+        .Blast => paint_icon(mut pixels, x, y, 3, 0x146489, 0x261942, 0x324cb7, 0x408bf1, 0x89ecff, """
             ...............b
             ..........m..mbb
             .........m..mbhb
@@ -267,7 +267,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ....sss.........
             ................
             """),
-        .Renew => paint_icon(mut p, x, y, 3, 0x165f42, 0x102334, 0x23824f, 0x62c942, 0xc5f264, """
+        .Renew => paint_icon(mut pixels, x, y, 3, 0x165f42, 0x102334, 0x23824f, 0x62c942, 0xc5f264, """
             ................
             ......m....ahhh.
             .a.....maahbbmh.
@@ -285,7 +285,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             ..sssaa.........
             ................
             """),
-        .Chorus => paint_icon(mut p, x, y, 3, 0xa5681f, 0x471333, 0xa64d1d, 0xf49c2b, 0xffd475, """
+        .Chorus => paint_icon(mut pixels, x, y, 3, 0xa5681f, 0x471333, 0xa64d1d, 0xf49c2b, 0xffd475, """
             .......h........
             ..a....h.....a..
             ...a..aha...a...
@@ -303,7 +303,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             .......h........
             ................
             """),
-        .Fade => paint_icon(mut p, x, y, 3, 0x5647a2, 0x25133d, 0x372158, 0x7761bb, 0xc0a1f2, """
+        .Fade => paint_icon(mut pixels, x, y, 3, 0x5647a2, 0x25133d, 0x372158, 0x7761bb, 0xc0a1f2, """
             ................
             .......bb.......
             ......bhbb......
@@ -321,7 +321,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             .m.....s..m...m.
             ................
             """),
-        .Conjure => paint_icon(mut p, x, y, 3, 0x16607b, 0x28163d, 0x3e3da7, 0x3b9ddd, 0x63fff6, """
+        .Conjure => paint_icon(mut pixels, x, y, 3, 0x16607b, 0x28163d, 0x3e3da7, 0x3b9ddd, 0x63fff6, """
             .......mb.......
             ..b....mhb....b.
             .bhb..mbhbb..bhb
@@ -339,7 +339,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             .......mm.......
             ................
             """),
-        .Focus => paint_icon(mut p, x, y, 3, 0x344373, 0x171e47, 0x3b3fa5, 0x367dff, 0x6be9ff, """
+        .Focus => paint_icon(mut pixels, x, y, 3, 0x344373, 0x171e47, 0x3b3fa5, 0x367dff, 0x6be9ff, """
             ......hhha......
             .....haaaao.....
             ......oppo...b..
@@ -357,7 +357,7 @@ priv fn skill_icon(mut p: Vec<u8>, kind: Technique, x: i64, y: i64) {
             .....bbbbbb.....
             ................
             """),
-        .Siphon => paint_icon(mut p, x, y, 3, 0x6a2158, 0x23133e, 0x672482, 0xb136dd, 0xff81ff, """
+        .Siphon => paint_icon(mut pixels, x, y, 3, 0x6a2158, 0x23133e, 0x672482, 0xb136dd, 0xff81ff, """
             .......bb.......
             ..m....bhb...b..
             .bb...mbhb..bhb.

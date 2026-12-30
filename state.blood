@@ -101,19 +101,19 @@ pub fn encounter(classes: Vec<u64>, player: u64) -> Battle {
         notice: "", notice_until: 0, pulses: Vec.with_capacity(24), rng: std.rand.seeded(8347) }
 }
 
-priv fn rotate_target(mut b: Battle, reverse: bool) {
-    let count = b.units.len()
+priv fn rotate_target(mut battle: Battle, reverse: bool) {
+    let count = battle.units.len()
     let stride = if reverse { count - 1 } else { 1u64 }
-    let at = if b.selected < count { b.selected } else if reverse { 0u64 } else { count - 1 }
+    let at = if battle.selected < count { battle.selected } else if reverse { 0u64 } else { count - 1 }
     for _ in 0..count {
         at = (at + stride) % count
-        if b.units[at].hp > 0.0 { b.selected = at; return }
+        if battle.units[at].hp > 0.0 { battle.selected = at; return }
     }
-    b.selected = NO_TARGET
+    battle.selected = NO_TARGET
 }
 
-pub fn cycle_target(mut b: Battle) { rotate_target(mut b, false) }
-pub fn cycle_back(mut b: Battle) { rotate_target(mut b, true) }
+pub fn cycle_target(mut battle: Battle) { rotate_target(mut battle, false) }
+pub fn cycle_back(mut battle: Battle) { rotate_target(mut battle, true) }
 
 @derive(Copy, Eq)
 pub enum Technique {

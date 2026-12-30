@@ -2,79 +2,79 @@ namespace isoria
 
 // Back to front in feet order. Shadows and targeting circles always lie below
 // the boots, while bars, numbers and particles stay on the upper plane.
-priv fn render_order(b:Battle) -> [u64;10] {
+priv fn render_order(battle:Battle) -> [u64;10] {
     let order = [0u64;10]
-    for i in 0..10u64 {
-        let j = i
-        while j>0 && b.units[order[j-1]].y>b.units[i].y {
-            order[j] = order[j-1]
-            j -= 1
+    for index in 0..10u64 {
+        let slot = index
+        while slot>0 && battle.units[order[slot-1]].y>battle.units[index].y {
+            order[slot] = order[slot-1]
+            slot -= 1
         }
-        order[j] = i
+        order[slot] = index
     }
     order
 }
 
-priv fn facing(a:f64,b:f64) -> i64 {
-    if std.f64.abs(a)<std.f64.abs(b)*0.414 { 0 }
-    else if a<0.0 { -1 } else if a>0.0 { 1 } else { 0 }
+priv fn facing(along:f64,across:f64) -> i64 {
+    if std.f64.abs(along)<std.f64.abs(across)*0.414 { 0 }
+    else if along<0.0 { -1 } else if along>0.0 { 1 } else { 0 }
 }
 
-priv fn tile_pan(mut p:Vec<u8>,bg:Vec<u8>,dx:i64,dy:i64) {
-    if dx==0 && dy==0 { p.copy_from_slice(0,bg,0,bg.len()); return }
+priv fn tile_pan(mut pixels:Vec<u8>,bg:Vec<u8>,dx:i64,dy:i64) {
+    if dx==0 && dy==0 { pixels.copy_from_slice(0,bg,0,bg.len()); return }
     let top = std.num.max(0i64,dy)
     let bottom = std.num.min(800i64,800+dy)
     let left = std.num.max(0i64,dx)
     let right = std.num.min(1280i64,1280+dx)
-    rect(mut p,0,0,1280,top,INK)
-    rect(mut p,0,bottom,1280,800-bottom,INK)
-    rect(mut p,0,0,left,800,INK)
-    rect(mut p,right,0,1280-right,800,INK)
+    rect(mut pixels,0,0,1280,top,INK)
+    rect(mut pixels,0,bottom,1280,800-bottom,INK)
+    rect(mut pixels,0,0,left,800,INK)
+    rect(mut pixels,right,0,1280-right,800,INK)
     for y in top..bottom {
         let at = (y*5120+left*4).to_u64()
         let from = ((y-dy)*5120+(left-dx)*4).to_u64()
-        p.copy_from_slice(at,bg,from,((right-left)*4).to_u64())
+        pixels.copy_from_slice(at,bg,from,((right-left)*4).to_u64())
     }
 }
 
-priv fn spark(mut p:Vec<u8>,x:i64,y:i64,c:u64,age:i64) {
-    oval(mut p,x,y,15,12,c,40)
-    diamond(mut p,x,y,5,c)
-    glint(mut p,x,y,7,PAPER)
-    for i in 0i64..6 {
-        let j = (age+i*3)%14
-        rect(mut p,x+noise(i,19)-9,y+j,2,2,c)
+priv fn spark(mut pixels:Vec<u8>,x:i64,y:i64,color:u64,age:i64) {
+    oval(mut pixels,x,y,15,12,color,40)
+    diamond(mut pixels,x,y,5,color)
+    glint(mut pixels,x,y,7,PAPER)
+    for index in 0i64..6 {
+        let inner = (age+index*3)%14
+        rect(mut pixels,x+noise(index,19)-9,y+inner,2,2,color)
     }
 }
 
-priv fn fx(mut p:Vec<u8>,b:Battle,i:u64,dx:i64,dy:i64) {
-    let u = b.units[i]
-    let x = u.x.to_i64()+dx
-    let y = u.y.to_i64()+dy
-    if u.spirit>0 {
-        let a = b.tick.to_f64()/27.0
-        spark(mut p,x+(std.f64.cos(a)*39.0).to_i64(),y-55+(std.f64.sin(a)*8.0).to_i64(),0x5cffff,(b.tick%200).to_i64())
+priv fn fx(mut pixels:Vec<u8>,battle:Battle,index:u64,dx:i64,dy:i64) {
+    let unit = battle.units[index]
+    let x = unit.x.to_i64()+dx
+    let y = unit.y.to_i64()+dy
+    if unit.spirit>0 {
+        let angle = battle.tick.to_f64()/27.0
+        spark(mut pixels,x+(std.f64.cos(angle)*39.0).to_i64(),y-55+(std.f64.sin(angle)*8.0).to_i64(),0x5cffff,(battle.tick%200).to_i64())
     }
-    if u.stun>0 {
-        for j in 0i64..3 {
-            glint(mut p,x-14+j*14,y-70+((b.tick/5+j.to_u64())%3).to_i64()*2,5,GOLD)
+    if unit.stun>0 {
+        for inner in 0i64..3 {
+            glint(mut pixels,x-14+inner*14,y-70+((battle.tick/5+inner.to_u64())%3).to_i64()*2,5,GOLD)
         }
     }
-    if u.windup>0 {
-        ring(mut p,x,y,34,11,2,0xdfa1ff)
-        for k in 0i64..8 {
-            let t = (u.windup.to_i64()+k*11)%36
-            glint(mut p,x+(k-4)*t/4,y-61+t,4,0xd78fff)
+    if unit.windup>0 {
+        ring(mut pixels,x,y,34,11,2,0xdfa1ff)
+        for offset in 0i64..8 {
+            let fall = (unit.windup.to_i64()+offset*11)%36
+            glint(mut pixels,x+(offset-4)*fall/4,y-61+fall,4,0xd78fff)
         }
     }
-    if u.cast_anim==0 || u.last_target>=b.units.len() { return }
-    let v = b.units[u.last_target]
-    let age = 24-u.cast_anim.to_i64()
-    let tx = v.x.to_i64()+dx
-    let ty = v.y.to_i64()+dy-30
-    let c = if i>=4 { 0xff6548u64 } else if u.last_target<4 { JADE } else { role_color(i) }
-    if i==u.last_target {
-        ring(mut p,x,y,27+age,9+age/3,2,c)
+    if unit.cast_anim==0 || unit.last_target>=battle.units.len() { return }
+    let victim = battle.units[unit.last_target]
+    let age = 24-unit.cast_anim.to_i64()
+    let tx = victim.x.to_i64()+dx
+    let ty = victim.y.to_i64()+dy-30
+    let color = if index>=4 { 0xff6548u64 } else if unit.last_target<4 { JADE } else { role_color(index) }
+    if index==unit.last_target {
+        ring(mut pixels,x,y,27+age,9+age/3,2,color)
         return
     }
     if age<14 {
@@ -82,115 +82,115 @@ priv fn fx(mut p:Vec<u8>,b:Battle,i:u64,dx:i64,dy:i64) {
         let yy = y-32+(ty-y+32)*age/14-age*(14-age)/4
         let ox = x+(tx-x)*(age-3)/14
         let oy = y-32+(ty-y+32)*(age-3)/14-(age-3)*(17-age)/4
-        line(mut p,ox,oy,xx,yy,2,c)
-        spark(mut p,xx,yy,c,age)
+        line(mut pixels,ox,oy,xx,yy,2,color)
+        spark(mut pixels,xx,yy,color,age)
     } else {
-        for j in 0i64..7 {
-            let a = j.to_f64()*0.898
+        for inner in 0i64..7 {
+            let angle = inner.to_f64()*0.898
             let len = (age-12).to_f64()*2.75
-            rect(mut p,tx+(std.f64.cos(a)*len).to_i64(),ty+(std.f64.sin(a)*len).to_i64(),3,3,c)
+            rect(mut pixels,tx+(std.f64.cos(angle)*len).to_i64(),ty+(std.f64.sin(angle)*len).to_i64(),3,3,color)
         }
     }
 }
 
-priv fn meter(mut p:Vec<u8>,r:ui.Rect,n:f64,m:f64,c:u64) {
-    fill(mut p,r,0x080d14)
-    if m<=0.0 || n<=0.0 { return }
-    let inner = r.inset(1.0)
-    let (progress,_) = inner.split_left(inner.w*std.f32.clamp((n/m).to_f32(),0.0,1.0),0.0)
-    fill(mut p,progress,c)
-    rect(mut p,progress.x.to_i64(),progress.y.to_i64(),progress.w.to_i64(),1,color_at(c,0xffffff,0.42))
+priv fn meter(mut pixels:Vec<u8>,area:ui.Rect,value:f64,limit:f64,color:u64) {
+    fill(mut pixels,area,0x080d14)
+    if limit<=0.0 || value<=0.0 { return }
+    let inner = area.inset(1.0)
+    let (progress,_) = inner.split_left(inner.w*std.f32.clamp((value/limit).to_f32(),0.0,1.0),0.0)
+    fill(mut pixels,progress,color)
+    rect(mut pixels,progress.x.to_i64(),progress.y.to_i64(),progress.w.to_i64(),1,color_at(color,0xffffff,0.42))
 }
 
-priv fn world(mut p:Vec<u8>,g:Game,bg:Vec<u8>) {
-    let dx = g.cam_x.to_i64()
-    let dy = g.cam_y.to_i64()
-    tile_pan(mut p,bg,dx,dy)
-    let b = g.battle
+priv fn world(mut pixels:Vec<u8>,game:Game,bg:Vec<u8>) {
+    let dx = game.cam_x.to_i64()
+    let dy = game.cam_y.to_i64()
+    tile_pan(mut pixels,bg,dx,dy)
+    let battle = game.battle
     for xx in [190i64,1090i64] {
-        for yy in [156i64,404i64,652i64] { flame(mut p,xx+dx,yy+dy-112,b.tick+xx.to_u64()) }
+        for yy in [156i64,404i64,652i64] { flame(mut pixels,xx+dx,yy+dy-112,battle.tick+xx.to_u64()) }
     }
-    let order = render_order(b)
-    if g.inspecting && living(b,b.player) {
-        let hero = b.units[b.player]
-        let r = hero.data.reach.to_i64()
-        oval(mut p,hero.x.to_i64()+dx,hero.y.to_i64()+dy,r,r,SKY,19)
-        ring(mut p,hero.x.to_i64()+dx,hero.y.to_i64()+dy,r,r,1,SKY)
-        for i in 4..b.units.len() {
-            if !living(b,i) { continue }
-            let m = b.units[i]
-            if living(b,m.target) {
-                let t = b.units[m.target]
-                line(mut p,m.x.to_i64()+dx,m.y.to_i64()+dy,t.x.to_i64()+dx,t.y.to_i64()+dy,2,ROSE)
+    let order = render_order(battle)
+    if game.inspecting && living(battle,battle.player) {
+        let hero = battle.units[battle.player]
+        let radius = hero.data.reach.to_i64()
+        oval(mut pixels,hero.x.to_i64()+dx,hero.y.to_i64()+dy,radius,radius,SKY,19)
+        ring(mut pixels,hero.x.to_i64()+dx,hero.y.to_i64()+dy,radius,radius,1,SKY)
+        for index in 4..battle.units.len() {
+            if !living(battle,index) { continue }
+            let mob = battle.units[index]
+            if living(battle,mob.target) {
+                let victim = battle.units[mob.target]
+                line(mut pixels,mob.x.to_i64()+dx,mob.y.to_i64()+dy,victim.x.to_i64()+dx,victim.y.to_i64()+dy,2,ROSE)
             } else {
-                ring(mut p,m.x.to_i64()+dx,m.y.to_i64()+dy,115,115,1,0xc47a66)
+                ring(mut pixels,mob.x.to_i64()+dx,mob.y.to_i64()+dy,115,115,1,0xc47a66)
             }
         }
     }
-    for i in order {
-        let u = b.units[i]
-        let x = u.x.to_i64()+dx
-        let y = u.y.to_i64()+dy
-        if u.hp<=0.0 {
-            oval(mut p,x,y,22,6,0x101017,126)
-            if i<4 {
-                rect(mut p,x-3,y-28,6,28,0x888589)
-                rect(mut p,x-12,y-22,24,5,0xa39e92)
+    for index in order {
+        let unit = battle.units[index]
+        let x = unit.x.to_i64()+dx
+        let y = unit.y.to_i64()+dy
+        if unit.hp<=0.0 {
+            oval(mut pixels,x,y,22,6,0x101017,126)
+            if index<4 {
+                rect(mut pixels,x-3,y-28,6,28,0x888589)
+                rect(mut pixels,x-12,y-22,24,5,0xa39e92)
             } else {
-                line(mut p,x-11,y-6,x+11,y+2,3,0x918479)
-                line(mut p,x-10,y+3,x+10,y-7,3,0x796f67)
+                line(mut pixels,x-11,y-6,x+11,y+2,3,0x918479)
+                line(mut pixels,x-10,y+3,x+10,y-7,3,0x796f67)
             }
             continue
         }
-        oval(mut p,x,y-1,29,9,0x050914,157)
-        if i==b.player { ring(mut p,x,y-2,28,9,2,GOLD) }
-        if i==b.selected {
-            let c = if i>=4 { 0xff4a43u64 } else if i==b.player { 0x008545u64 } else { JADE }
-            oval(mut p,x,y-2,36,13,c,82)
-            ring(mut p,x,y-2,36,13,3,c)
-            ring(mut p,x,y-2,40,16,1,c)
+        oval(mut pixels,x,y-1,29,9,0x050914,157)
+        if index==battle.player { ring(mut pixels,x,y-2,28,9,2,GOLD) }
+        if index==battle.selected {
+            let color = if index>=4 { 0xff4a43u64 } else if index==battle.player { 0x008545u64 } else { JADE }
+            oval(mut pixels,x,y-2,36,13,color,82)
+            ring(mut pixels,x,y-2,36,13,3,color)
+            ring(mut pixels,x,y-2,40,16,1,color)
         }
     }
-    for i in order {
-        let u = b.units[i]
-        if u.hp<=0.0 { continue }
-        let x = u.x.to_i64()+dx
-        let y = u.y.to_i64()+dy
-        sprite(mut p,u.class_id,x,y,2,facing(u.dx,u.dy),facing(u.dy,u.dx),b.tick+i*7,u.moving,u.cast_anim>8)
-        if u.shield>0.0 {
-            oval(mut p,x,y-32,29,38,SKY,34)
-            ring(mut p,x,y-32,29,38,1,SKY)
+    for index in order {
+        let unit = battle.units[index]
+        if unit.hp<=0.0 { continue }
+        let x = unit.x.to_i64()+dx
+        let y = unit.y.to_i64()+dy
+        sprite(mut pixels,unit.class_id,x,y,2,facing(unit.dx,unit.dy),facing(unit.dy,unit.dx),battle.tick+index*7,unit.moving,unit.cast_anim>8)
+        if unit.shield>0.0 {
+            oval(mut pixels,x,y-32,29,38,SKY,34)
+            ring(mut pixels,x,y-32,29,38,1,SKY)
         }
-        if u.flash>14 { oval(mut p,x,y-34,20,27,if u.heal_flash { JADE } else { ROSE },68) }
+        if unit.flash>14 { oval(mut pixels,x,y-34,20,27,if unit.heal_flash { JADE } else { ROSE },68) }
     }
-    for i in order { if living(b,i) { fx(mut p,b,i,dx,dy) } }
+    for index in order { if living(battle,index) { fx(mut pixels,battle,index,dx,dy) } }
     // Reserve non-overlapping lanes for bars above a crowded melee.
     let lanes = [0i64;10]
-    for k in 0..10u64 {
-        let i = order[9-k]
-        if !living(b,i) { continue }
-        let u = b.units[i]
-        let x = u.x.to_i64()+dx
-        let y = u.y.to_i64()+dy-85
-        for j in 0..k {
-            let o = order[9-j]
-            if !living(b,o) { continue }
-            if std.f64.abs(u.x-b.units[o].x)<61.0 && lanes[o]-y<17 { y = lanes[o]-17 }
+    for offset in 0..10u64 {
+        let index = order[9-offset]
+        if !living(battle,index) { continue }
+        let unit = battle.units[index]
+        let x = unit.x.to_i64()+dx
+        let y = unit.y.to_i64()+dy-85
+        for inner in 0..offset {
+            let other = order[9-inner]
+            if !living(battle,other) { continue }
+            if std.f64.abs(unit.x-battle.units[other].x)<61.0 && lanes[other]-y<17 { y = lanes[other]-17 }
         }
-        lanes[i] = y
-        rect(mut p,x-30,y-1,60,14,if i==b.selected { PAPER } else if i==b.player { GOLD } else { 0x25212b })
-        meter(mut p,box_at(x-29,y,58,8),u.hp,u.max_hp,if i<4 { 0x38c389 } else { 0xdb4846 })
-        meter(mut p,box_at(x-29,y+7,58,5),u.mana,u.max_mana,0x418cff)
-        if u.power>0 || u.frail>0 { diamond(mut p,x+34,y+5,4,if u.frail>0 { ROSE } else { JADE }) }
-        if i==b.player {
-            for j in 0i64..8 { rect(mut p,x-7+j,y-14+j,15-2*j,1,GOLD) }
+        lanes[index] = y
+        rect(mut pixels,x-30,y-1,60,14,if index==battle.selected { PAPER } else if index==battle.player { GOLD } else { 0x25212b })
+        meter(mut pixels,box_at(x-29,y,58,8),unit.hp,unit.max_hp,if index<4 { 0x38c389 } else { 0xdb4846 })
+        meter(mut pixels,box_at(x-29,y+7,58,5),unit.mana,unit.max_mana,0x418cff)
+        if unit.power>0 || unit.frail>0 { diamond(mut pixels,x+34,y+5,4,if unit.frail>0 { ROSE } else { JADE }) }
+        if index==battle.player {
+            for inner in 0i64..8 { rect(mut pixels,x-7+inner,y-14+inner,15-2*inner,1,GOLD) }
         }
-        if u.flash>0 {
-            let a = (u.amount+0.5).to_u64()
-            let ty = y-48+u.flash.to_i64()
-            let text = if u.heal_flash { "+$a" } else if a==0 { "Block" } else { "-$a" }
-            center(mut p,x+11,ty+2,text,1,INK,0)
-            center(mut p,x+11,ty,text,1,if u.heal_flash { JADE } else { PAPER },0)
+        if unit.flash>0 {
+            let shown = (unit.amount+0.5).to_u64()
+            let ty = y-48+unit.flash.to_i64()
+            let text = if unit.heal_flash { "+$shown" } else if shown==0 { "Block" } else { "-$shown" }
+            center(mut pixels,x+11,ty+2,text,1,INK,0)
+            center(mut pixels,x+11,ty,text,1,if unit.heal_flash { JADE } else { PAPER },0)
         }
     }
 }

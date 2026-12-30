@@ -3,309 +3,309 @@ namespace isoria
 priv fn formation() -> Battle { encounter([0, 2, 3, 5], 0) }
 
 test "Knight and priest follow the base stat formulas" {
-    let b = formation()
-    assert std.f64.abs(hit_power(b.units[0]) - 19.9) < 0.001
-    assert b.units[0].hp == 200.0 && b.units[2].mana == 120.0
-    assert heal_power(b.units[2]) == 29.0
+    let battle = formation()
+    assert std.f64.abs(hit_power(battle.units[0]) - 19.9) < 0.001
+    assert battle.units[0].hp == 200.0 && battle.units[2].mana == 120.0
+    assert heal_power(battle.units[2]) == 29.0
 }
 
 test "power and frailty stack additively without touching the profile" {
-    let b = formation()
-    let base = hit_power(b.units[0])
-    b.units[0].power = 30
-    assert hit_power(b.units[0]) > base
-    b.units[0].frail = 20
-    assert hit_power(b.units[0]) == base
+    let battle = formation()
+    let base = hit_power(battle.units[0])
+    battle.units[0].power = 30
+    assert hit_power(battle.units[0]) > base
+    battle.units[0].frail = 20
+    assert hit_power(battle.units[0]) == base
 }
 
 test "reproducible damage variance stays within fifteen percent" {
     provide { std.sys.Random.Fixed } {
-        let b = formation()
-        b.rng = std.rand.seeded(std.rand.below(50000)?)
-        strike(mut b, 0, 4, 1.0)
-        let actual = b.units[4].amount
-        let expected = hit_power(b.units[0])
+        let battle = formation()
+        battle.rng = std.rand.seeded(std.rand.below(50000)?)
+        strike(mut battle, 0, 4, 1.0)
+        let actual = battle.units[4].amount
+        let expected = hit_power(battle.units[0])
         assert actual >= expected * 0.85 && actual <= expected * 1.15
     }
 }
 
 test "unengaged threat table has no target" {
-    let b = formation()
-    assert !b.units[4].engaged && b.units[4].target == NO_TARGET
-    assert !hold_cast(b, 4, 1)
+    let battle = formation()
+    assert !battle.units[4].engaged && battle.units[4].target == NO_TARGET
+    assert !hold_cast(battle, 4, 1)
 }
 
 test "proximity engages a pair without waking the next group" {
-    let b = formation()
-    b.units[0].x = 560.0
-    step(mut b, 0.0, 0.0)
-    assert b.units[4].engaged && b.units[5].engaged && !b.units[6].engaged
-    assert b.units[4].target == 0
+    let battle = formation()
+    battle.units[0].x = 560.0
+    step(mut battle, 0.0, 0.0)
+    assert battle.units[4].engaged && battle.units[5].engaged && !battle.units[6].engaged
+    assert battle.units[4].target == 0
 }
 
 test "second pull on an engaged table preserves all existing threat" {
-    let b = formation()
-    pull(mut b, 4, 1)
-    change_threat(mut b, 4, 1, 38.0)
-    pull(mut b, 4, 0)
-    assert b.units[4].target == 1 && b.units[4].threat[1] == 38.0
+    let battle = formation()
+    pull(mut battle, 4, 1)
+    change_threat(mut battle, 4, 1, 38.0)
+    pull(mut battle, 4, 0)
+    assert battle.units[4].target == 1 && battle.units[4].threat[1] == 38.0
 }
 
 test "threat never goes negative" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    change_threat(mut b, 4, 0, -50.0)
-    assert b.units[4].threat[0] == 0.0
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    change_threat(mut battle, 4, 0, -50.0)
+    assert battle.units[4].threat[0] == 0.0
 }
 
 test "highest living threat wins regardless of distance" {
-    let b = formation()
-    pull(mut b, 4, 1)
-    change_threat(mut b, 4, 1, 20.0)
-    change_threat(mut b, 4, 2, 21.0)
-    assert b.units[4].target == 2
-    hurt(mut b, 4, 2, 500.0)
-    assert b.units[4].target == 1 && b.units[4].threat[2] == 0.0
+    let battle = formation()
+    pull(mut battle, 4, 1)
+    change_threat(mut battle, 4, 1, 20.0)
+    change_threat(mut battle, 4, 2, 21.0)
+    assert battle.units[4].target == 2
+    hurt(mut battle, 4, 2, 500.0)
+    assert battle.units[4].target == 1 && battle.units[4].threat[2] == 0.0
 }
 
 test "actual damage credits only the hit mob" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    hurt(mut b, 0, 4, 23.0)
-    assert b.units[4].threat[0] == 23.0 && b.units[5].threat[0] == 0.0
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    hurt(mut battle, 0, 4, 23.0)
+    assert battle.units[4].threat[0] == 23.0 && battle.units[5].threat[0] == 0.0
 }
 
 test "sourceless damage changes health without changing threat" {
-    let b = formation()
-    pull(mut b, 4, 1)
-    hurt(mut b, NO_TARGET, 4, 15.0)
-    assert b.units[4].hp == 135.0 && b.units[4].threat[1] == 0.0
+    let battle = formation()
+    pull(mut battle, 4, 1)
+    hurt(mut battle, NO_TARGET, 4, 15.0)
+    assert battle.units[4].hp == 135.0 && battle.units[4].threat[1] == 0.0
 }
 
 test "overkill never inflates damage threat" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    hurt(mut b, 1, 4, 650.0)
-    assert b.units[4].threat[1] == 150.0
-    assert b.units[4].hp == 0.0 && !b.units[4].engaged
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    hurt(mut battle, 1, 4, 650.0)
+    assert battle.units[4].threat[1] == 150.0
+    assert battle.units[4].hp == 0.0 && !battle.units[4].engaged
 }
 
 test "healing credits the caster on every engaged table" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    hurt(mut b, 4, 0, 10.0)
-    heal(mut b, 2, 0, 40.0)
-    assert b.units[4].threat[2] == 5.0 && b.units[5].threat[2] == 5.0
-    assert b.units[4].threat[0] == 0.0 && b.units[6].threat[2] == 0.0
-    assert b.units[4].target == 2
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    hurt(mut battle, 4, 0, 10.0)
+    heal(mut battle, 2, 0, 40.0)
+    assert battle.units[4].threat[2] == 5.0 && battle.units[5].threat[2] == 5.0
+    assert battle.units[4].threat[0] == 0.0 && battle.units[6].threat[2] == 0.0
+    assert battle.units[4].target == 2
 }
 
 test "overhealing a full ally yields no threat" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    heal(mut b, 2, 0, 20.0)
-    assert b.units[4].threat[2] == 0.0
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    heal(mut battle, 2, 0, 20.0)
+    assert battle.units[4].threat[2] == 0.0
 }
 
 test "unregistered healer does not draw threat" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    hurt(mut b, 4, 0, 30.0)
-    heal(mut b, NO_TARGET, 0, 20.0)
-    assert b.units[0].hp == 190.0 && b.units[4].target == 0
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    hurt(mut battle, 4, 0, 30.0)
+    heal(mut battle, NO_TARGET, 0, 20.0)
+    assert battle.units[0].hp == 190.0 && battle.units[4].target == 0
 }
 
 test "taunt opens combat with a nonzero floor" {
-    let b = formation()
-    taunt(mut b, 4, 0)
-    assert b.units[4].threat[0] == 1.0 && b.units[4].target == 0
+    let battle = formation()
+    taunt(mut battle, 4, 0)
+    assert battle.units[4].threat[0] == 1.0 && battle.units[4].target == 0
 }
 
 test "taunt takes three times the lead immediately" {
-    let b = formation()
-    pull(mut b, 4, 2)
-    change_threat(mut b, 4, 2, 47.0)
-    taunt(mut b, 4, 0)
-    assert b.units[4].threat[0] == 141.0 && b.units[4].target == 0
+    let battle = formation()
+    pull(mut battle, 4, 2)
+    change_threat(mut battle, 4, 2, 47.0)
+    taunt(mut battle, 4, 0)
+    assert battle.units[4].threat[0] == 141.0 && battle.units[4].target == 0
 }
 
 test "decay preserves registration while flooring tiny values" {
-    let b = formation()
-    pull(mut b, 4, 1)
-    change_threat(mut b, 4, 1, 0.001)
-    decay(mut b, 4)
-    assert b.units[4].threat[1] == 0.0 && b.units[4].engaged
+    let battle = formation()
+    pull(mut battle, 4, 1)
+    change_threat(mut battle, 4, 1, 0.001)
+    decay(mut battle, 4)
+    assert battle.units[4].threat[1] == 0.0 && battle.units[4].engaged
 }
 
 test "decay fires only after two seconds" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    change_threat(mut b, 4, 0, 100.0)
-    b.tick = 119
-    detect_pulls(mut b)
-    assert b.units[4].threat[0] == 100.0
-    b.tick = 120
-    detect_pulls(mut b)
-    assert b.units[4].threat[0] == 95.0 && b.units[4].target == 0
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    change_threat(mut battle, 4, 0, 100.0)
+    battle.tick = 119
+    detect_pulls(mut battle)
+    assert battle.units[4].threat[0] == 100.0
+    battle.tick = 120
+    detect_pulls(mut battle)
+    assert battle.units[4].threat[0] == 95.0 && battle.units[4].target == 0
 }
 
 test "hold cast above 98 percent of group average but not below" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    change_threat(mut b, 4, 0, 100.0)
-    change_threat(mut b, 4, 1, 95.0)
-    change_threat(mut b, 4, 2, 40.0)
-    assert hold_cast(b, 4, 1) && !hold_cast(b, 4, 2)
-    assert !hold_cast(b, 4, NO_TARGET)
-    decide(mut b, 1)
-    assert b.units[1].action == "Fade"
-    decide(mut b, 1)
-    b.units[1].lockout = 0
-    change_threat(mut b, 4, 1, 100.0)
-    decide(mut b, 1)
-    assert b.units[1].action == "Hold cast"
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    change_threat(mut battle, 4, 0, 100.0)
+    change_threat(mut battle, 4, 1, 95.0)
+    change_threat(mut battle, 4, 2, 40.0)
+    assert hold_cast(battle, 4, 1) && !hold_cast(battle, 4, 2)
+    assert !hold_cast(battle, 4, NO_TARGET)
+    decide(mut battle, 1)
+    assert battle.units[1].action == "Fade"
+    decide(mut battle, 1)
+    battle.units[1].lockout = 0
+    change_threat(mut battle, 4, 1, 100.0)
+    decide(mut battle, 1)
+    assert battle.units[1].action == "Hold cast"
 }
 
 test "single surviving hero never holds cast" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    for i in 1..4u64 { hurt(mut b, 4, i, 300.0) }
-    change_threat(mut b, 4, 0, 90.0)
-    assert !hold_cast(b, 4, 0)
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    for index in 1..4u64 { hurt(mut battle, 4, index, 300.0) }
+    change_threat(mut battle, 4, 0, 90.0)
+    assert !hold_cast(battle, 4, 0)
 }
 
 test "periodic damage and healing tick through expiry with owner threat" {
-    let b = formation()
-    pull(mut b, 4, 0)
-    hurt(mut b, 4, 0, 30.0)
-    add_pulse(mut b, 1, 4, false, 5.0, 3, 6)
-    add_pulse(mut b, 2, 0, true, 6.0, 3, 6)
-    for t in 1..10u64 {
-        b.tick = t
-        apply_pulses(mut b)
-        if t < 3 { assert b.units[4].hp == 150.0 }
+    let battle = formation()
+    pull(mut battle, 4, 0)
+    hurt(mut battle, 4, 0, 30.0)
+    add_pulse(mut battle, 1, 4, false, 5.0, 3, 6)
+    add_pulse(mut battle, 2, 0, true, 6.0, 3, 6)
+    for time in 1..10u64 {
+        battle.tick = time
+        apply_pulses(mut battle)
+        if time < 3 { assert battle.units[4].hp == 150.0 }
     }
-    assert b.units[4].threat[1] == 10.0 && b.units[4].threat[2] == 6.0
-    assert b.units[0].hp == 182.0 && b.pulses.is_empty()
+    assert battle.units[4].threat[1] == 10.0 && battle.units[4].threat[2] == 6.0
+    assert battle.units[0].hp == 182.0 && battle.pulses.is_empty()
 }
 
 test "permanent effects stop on death and heals cannot resurrect" {
-    let b = formation()
-    add_pulse(mut b, 4, 0, false, 90.0, 1, 0)
-    for t in 1..4u64 { b.tick = t; apply_pulses(mut b) }
-    heal(mut b, 2, 0, 50.0)
-    assert b.units[0].hp == 0.0 && b.pulses.is_empty()
+    let battle = formation()
+    add_pulse(mut battle, 4, 0, false, 90.0, 1, 0)
+    for time in 1..4u64 { battle.tick = time; apply_pulses(mut battle) }
+    heal(mut battle, 2, 0, 50.0)
+    assert battle.units[0].hp == 0.0 && battle.pulses.is_empty()
 }
 
 test "moving cancels a charged cast without paying mana or cooldown" {
-    let b = encounter([0, 2, 3, 5], 1)
-    b.units[1].x = 505.0
-    cast(mut b, 2)
-    assert b.units[1].windup == 36
-    step(mut b, 1.0, 0.0)
-    assert b.units[1].windup == 0 && b.units[1].cds[2] == 0
-    assert b.units[1].mana == 110.0
+    let battle = encounter([0, 2, 3, 5], 1)
+    battle.units[1].x = 505.0
+    cast(mut battle, 2)
+    assert battle.units[1].windup == 36
+    step(mut battle, 1.0, 0.0)
+    assert battle.units[1].windup == 0 && battle.units[1].cds[2] == 0
+    assert battle.units[1].mana == 110.0
 }
 
 test "range and mana checks are atomic" {
-    let b = formation()
-    cast(mut b, 0)
-    assert b.units[0].cds[0] == 0 && !b.units[4].engaged
-    b.units[0].mana = 1.0
-    cast(mut b, 1)
-    assert !b.units[4].engaged && b.units[0].mana == 1.0
+    let battle = formation()
+    cast(mut battle, 0)
+    assert battle.units[0].cds[0] == 0 && !battle.units[4].engaged
+    battle.units[0].mana = 1.0
+    cast(mut battle, 1)
+    assert !battle.units[4].engaged && battle.units[0].mana == 1.0
 }
 
 test "diagonal speed is normalized and arena bounds clamp" {
-    let b = formation()
-    step(mut b, 1.0, 1.0)
-    assert b.units[0].x > 456.9 && b.units[0].x < 457.0
-    b.units[0].x = 265.0
-    step(mut b, -1.0, 0.0)
-    assert b.units[0].x == 265.0
+    let battle = formation()
+    step(mut battle, 1.0, 1.0)
+    assert battle.units[0].x > 456.9 && battle.units[0].x < 457.0
+    battle.units[0].x = 265.0
+    step(mut battle, -1.0, 0.0)
+    assert battle.units[0].x == 265.0
 }
 
 test "overlapping fighters separate without pushing the player" {
-    let b = formation()
-    b.units[1].x = 455.0
-    b.units[1].y = 478.0
-    separate(mut b)
-    assert gap(b, 0, 1) > 20.0 && b.units[0].x == 455.0
+    let battle = formation()
+    battle.units[1].x = 455.0
+    battle.units[1].y = 478.0
+    separate(mut battle)
+    assert gap(battle, 0, 1) > 20.0 && battle.units[0].x == 455.0
 }
 
 test "tab cycles party then enemies and skips the dead" {
-    let b = formation()
-    b.selected = NO_TARGET
-    cycle_target(mut b)
-    assert b.selected == 0
-    cycle_back(mut b)
-    assert b.selected == 9
-    hurt(mut b, 1, 8, 2000.0)
-    cycle_back(mut b)
-    assert b.selected == 7
+    let battle = formation()
+    battle.selected = NO_TARGET
+    cycle_target(mut battle)
+    assert battle.selected == 0
+    cycle_back(mut battle)
+    assert battle.selected == 9
+    hurt(mut battle, 1, 8, 2000.0)
+    cycle_back(mut battle)
+    assert battle.selected == 7
 }
 
 test "paladin chooses emergency aid before reclaiming threat" {
-    let b = encounter([4, 2, 3, 5], 1)
-    pull(mut b, 4, 1)
-    b.units[2].hp = 15.0
-    decide(mut b, 0)
-    assert b.units[2].hp > 15.0 && b.units[0].action == "Mercy"
+    let battle = encounter([4, 2, 3, 5], 1)
+    pull(mut battle, 4, 1)
+    battle.units[2].hp = 15.0
+    decide(mut battle, 0)
+    assert battle.units[2].hp > 15.0 && battle.units[0].action == "Mercy"
 }
 
 test "engagement ends only on full wipe or full clear" {
-    let b = formation()
-    hurt(mut b, 4, 0, 999.0)
-    step(mut b, 0.0, 0.0)
-    assert b.outcome == 0
-    for i in 1..4u64 { hurt(mut b, 4, i, 999.0) }
-    step(mut b, 0.0, 0.0)
-    assert b.outcome == 2
+    let battle = formation()
+    hurt(mut battle, 4, 0, 999.0)
+    step(mut battle, 0.0, 0.0)
+    assert battle.outcome == 0
+    for index in 1..4u64 { hurt(mut battle, 4, index, 999.0) }
+    step(mut battle, 0.0, 0.0)
+    assert battle.outcome == 2
     let fresh = formation()
-    for i in 4..10u64 { hurt(mut fresh, 0, i, 2000.0) }
+    for index in 4..10u64 { hurt(mut fresh, 0, index, 2000.0) }
     step(mut fresh, 0.0, 0.0)
     assert fresh.outcome == 1
 }
 
 test "regular party completes all three pulls with a participating player" {
-    let b = encounter([0, 2, 3, 5], 1)
-    for t in 0..18000u64 {
-        let m = nearest_enemy(b, 1, true)
-        if m == NO_TARGET { m = nearest_enemy(b, 1, false) }
-        b.selected = m
+    let battle = encounter([0, 2, 3, 5], 1)
+    for time in 0..18000u64 {
+        let mob = nearest_enemy(battle, 1, true)
+        if mob == NO_TARGET { mob = nearest_enemy(battle, 1, false) }
+        battle.selected = mob
         let x: f64 = 0.0
         let y: f64 = 0.0
-        if living(b, m) && gap(b, 1, m) > 170.0 {
-            x = b.units[m].x - b.units[1].x
-            y = b.units[m].y - b.units[1].y
+        if living(battle, mob) && gap(battle, 1, mob) > 170.0 {
+            x = battle.units[mob].x - battle.units[1].x
+            y = battle.units[mob].y - battle.units[1].y
         }
-        if t % 48 == 0 { cast(mut b, 0) }
-        step(mut b, x, y)
-        if b.outcome > 0 { break }
+        if time % 48 == 0 { cast(mut battle, 0) }
+        step(mut battle, x, y)
+        if battle.outcome > 0 { break }
     }
-    assert b.outcome == 1
+    assert battle.outcome == 1
 }
 
 test "hybrid tanks do not fight each other over a taunted foe" {
-    let b = encounter([0, 1, 4, 6], 0)
-    taunt(mut b, 4, 0)
-    decide(mut b, 2)
-    assert b.units[4].target == 0 && b.units[2].cds[1] == 0
+    let battle = encounter([0, 1, 4, 6], 0)
+    taunt(mut battle, 4, 0)
+    decide(mut battle, 2)
+    assert battle.units[4].target == 0 && battle.units[2].cds[1] == 0
 }
 
 test "all player kits spend the listed cost and start each ability cooldown" {
     for id in 0..7u64 {
         for slot in 0..8u64 {
-            let b = encounter([id, 1, 3, 5], 0)
-            b.units[0].x = 600.0
-            let s = ability(id, slot)
-            cast(mut b, slot)
-            if s.windup > 0 {
-                assert b.units[0].windup == s.windup
-                for _ in 0..s.windup { step(mut b, 0.0, 0.0) }
+            let battle = encounter([id, 1, 3, 5], 0)
+            battle.units[0].x = 600.0
+            let skill = ability(id, slot)
+            cast(mut battle, slot)
+            if skill.windup > 0 {
+                assert battle.units[0].windup == skill.windup
+                for _ in 0..skill.windup { step(mut battle, 0.0, 0.0) }
             }
-            assert b.units[0].cds[slot] == s.cooldown
-            assert b.units[0].mana == b.units[0].max_mana - s.cost
+            assert battle.units[0].cds[slot] == skill.cooldown
+            assert battle.units[0].mana == battle.units[0].max_mana - skill.cost
         }
     }
 }

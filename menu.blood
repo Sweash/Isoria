@@ -1,152 +1,152 @@
 namespace isoria
 
-priv fn role_color(i:u64) -> u64 {
-    match i { 0=>0x80ccff, 1=>0xff9a64, 2=>JADE, _=>0xcda2ff }
+priv fn role_color(index:u64) -> u64 {
+    match index { 0=>0x80ccff, 1=>0xff9a64, 2=>JADE, _=>0xcda2ff }
 }
 
-priv fn role_text(i:u64) -> str {
-    match i { 0=>"TANK", 1=>"DAMAGE", 2=>"HEALER", _=>"SUPPORT" }
+priv fn role_text(index:u64) -> str {
+    match index { 0=>"TANK", 1=>"DAMAGE", 2=>"HEALER", _=>"SUPPORT" }
 }
 
-priv fn bevel(mut p:Vec<u8>,r:ui.Rect,border:u64,a:u64,b:u64) {
-    fill(mut p,r.offset(0.0,4.0),0x060915)
-    fill(mut p,r,0x0b0d13)
-    fill(mut p,r.inset(1.0),border)
-    fill(mut p,r.inset(3.0),INK)
-    gradient(mut p,r.inset(5.0),a,b)
-    for x in [r.x.to_i64()+2,r.right().to_i64()-3] {
-        for y in [r.y.to_i64()+2,r.bottom().to_i64()-3] {
-            diamond(mut p,x,y,4,0x10121a)
-            diamond(mut p,x,y,3,border)
-            rect(mut p,x-1,y-2,2,2,PAPER)
+priv fn bevel(mut pixels:Vec<u8>,area:ui.Rect,border:u64,top:u64,bottom:u64) {
+    fill(mut pixels,area.offset(0.0,4.0),0x060915)
+    fill(mut pixels,area,0x0b0d13)
+    fill(mut pixels,area.inset(1.0),border)
+    fill(mut pixels,area.inset(3.0),INK)
+    gradient(mut pixels,area.inset(5.0),top,bottom)
+    for x in [area.x.to_i64()+2,area.right().to_i64()-3] {
+        for y in [area.y.to_i64()+2,area.bottom().to_i64()-3] {
+            diamond(mut pixels,x,y,4,0x10121a)
+            diamond(mut pixels,x,y,3,border)
+            rect(mut pixels,x-1,y-2,2,2,PAPER)
         }
     }
 }
 
-priv fn plaque(mut p:Vec<u8>,r:ui.Rect,active:bool) {
-    if active { bevel(mut p,r,GOLD,0x383239,0x211c23) }
-    else { bevel(mut p,r,0x756449,0x1e2d3e,0x101722) }
+priv fn plaque(mut pixels:Vec<u8>,area:ui.Rect,active:bool) {
+    if active { bevel(mut pixels,area,GOLD,0x383239,0x211c23) }
+    else { bevel(mut pixels,area,0x756449,0x1e2d3e,0x101722) }
 }
 
-priv fn chevron(mut p:Vec<u8>,x:i64,y:i64,dir:i64,c:u64) {
-    line(mut p,x-dir*4,y-8,x+dir*4,y,3,c)
-    line(mut p,x+dir*4,y,x-dir*4,y+8,3,c)
+priv fn chevron(mut pixels:Vec<u8>,x:i64,y:i64,dir:i64,color:u64) {
+    line(mut pixels,x-dir*4,y-8,x+dir*4,y,3,color)
+    line(mut pixels,x+dir*4,y,x-dir*4,y+8,3,color)
 }
 
-priv fn flourish(mut p:Vec<u8>,x:i64,y:i64,start:i64,len:i64,c:u64) {
+priv fn flourish(mut pixels:Vec<u8>,x:i64,y:i64,start:i64,len:i64,color:u64) {
     for dir in [-1i64,1i64] {
-        let a = x+start*dir
-        let b = a+len*dir
-        line(mut p,a,y,b,y,1,c)
-        line(mut p,a+dir*7,y+3,a+dir*len/2,y+3,1,BRASS)
-        diamond(mut p,a,y,4,c)
-        diamond(mut p,b,y,2,c)
-        diamond(mut p,a+dir*11,y,2,c)
+        let near = x+start*dir
+        let far = near+len*dir
+        line(mut pixels,near,y,far,y,1,color)
+        line(mut pixels,near+dir*7,y+3,near+dir*len/2,y+3,1,BRASS)
+        diamond(mut pixels,near,y,4,color)
+        diamond(mut pixels,far,y,2,color)
+        diamond(mut pixels,near+dir*11,y,2,color)
     }
 }
 
-priv fn menu_sky(mut p:Vec<u8>) {
+priv fn menu_sky(mut pixels:Vec<u8>) {
     // Layered engraved title.
-    center(mut p,640,52,"ISORIA",4,0x080919,9)
-    center(mut p,640,49,"ISORIA",4,0x673c32,9)
-    center(mut p,640,44,"ISORIA",4,PAPER,9)
-    center(mut p,640,46,"ISORIA",4,GOLD,9)
-    flourish(mut p,640,35,16,92,GOLD)
-    diamond(mut p,640,35,14,0x132235)
-    diamond(mut p,640,35,11,GOLD)
-    diamond(mut p,640,35,8,0x22334b)
-    diamond(mut p,640,35,5,0x73ddd3)
-    glint(mut p,639,34,4,PAPER)
-    for i in 0i64..8 { oval(mut p,640,173,280-i*13,44-i*3,0x0a1221,23) }
-    flourish(mut p,640,169,185,69,GOLD)
-    center(mut p,640,157,"ASSEMBLE YOUR PARTY",3,INK,3)
-    center(mut p,640,155,"ASSEMBLE YOUR PARTY",3,PAPER,3)
+    center(mut pixels,640,52,"ISORIA",4,0x080919,9)
+    center(mut pixels,640,49,"ISORIA",4,0x673c32,9)
+    center(mut pixels,640,44,"ISORIA",4,PAPER,9)
+    center(mut pixels,640,46,"ISORIA",4,GOLD,9)
+    flourish(mut pixels,640,35,16,92,GOLD)
+    diamond(mut pixels,640,35,14,0x132235)
+    diamond(mut pixels,640,35,11,GOLD)
+    diamond(mut pixels,640,35,8,0x22334b)
+    diamond(mut pixels,640,35,5,0x73ddd3)
+    glint(mut pixels,639,34,4,PAPER)
+    for index in 0i64..8 { oval(mut pixels,640,173,280-index*13,44-index*3,0x0a1221,23) }
+    flourish(mut pixels,640,169,185,69,GOLD)
+    center(mut pixels,640,157,"ASSEMBLE YOUR PARTY",3,INK,3)
+    center(mut pixels,640,155,"ASSEMBLE YOUR PARTY",3,PAPER,3)
 }
 
-priv fn plinth(mut p:Vec<u8>,x:i64,active:bool,accent:u64,clock:ui.Time) {
+priv fn plinth(mut pixels:Vec<u8>,x:i64,active:bool,accent:u64,clock:ui.Time) {
     let edge = if active { GOLD } else { 0x7f7d73u64 }
     let y = 449i64
-    oval(mut p,x,y+12,115,26,0x040813,175)
-    for i in 0i64..4 {
-        oval(mut p,x,y+15-i*4,107,25,if i==0 { INK } else { 0x3c404b },256)
+    oval(mut pixels,x,y+12,115,26,0x040813,175)
+    for index in 0i64..4 {
+        oval(mut pixels,x,y+15-index*4,107,25,if index==0 { INK } else { 0x3c404b },256)
     }
-    for i in -3i64..=3 {
-        rect(mut p,x+i*27,y+17,3,18-std.num.max(i,-i)*3,0x1b2532)
+    for index in -3i64..=3 {
+        rect(mut pixels,x+index*27,y+17,3,18-std.num.max(index,-index)*3,0x1b2532)
     }
-    oval(mut p,x,y,107,25,edge,256)
-    oval(mut p,x,y-2,104,23,0x202c3b,256)
-    ring(mut p,x,y-3,93,19,2,if active { 0xe7a350 } else { 0x576370 })
-    oval(mut p,x,y-2,90,18,accent,if active { 87 } else { 40 })
-    oval(mut p,x,y-2,61,13,0x0b0f18,185)
+    oval(mut pixels,x,y,107,25,edge,256)
+    oval(mut pixels,x,y-2,104,23,0x202c3b,256)
+    ring(mut pixels,x,y-3,93,19,2,if active { 0xe7a350 } else { 0x576370 })
+    oval(mut pixels,x,y-2,90,18,accent,if active { 87 } else { 40 })
+    oval(mut pixels,x,y-2,61,13,0x0b0f18,185)
     if active {
-        for i in 0i64..21 {
-            veil(mut p,x-85+i*4,y-135,170-i*8,134,0xffbb4a,3)
+        for index in 0i64..21 {
+            veil(mut pixels,x-85+index*4,y-135,170-index*8,134,0xffbb4a,3)
         }
-        for i in 0i64..32 {
-            let time = (clock.millis().to_i64()/17+noise(i,144))%144
-            let xx = x+noise(i*19,174)-87
+        for index in 0i64..32 {
+            let time = (clock.millis().to_i64()/17+noise(index,144))%144
+            let xx = x+noise(index*19,174)-87
             let yy = y-time
-            if i%7==0 { glint(mut p,xx,yy,4,GOLD) }
-            else { rect(mut p,xx,yy,2,3,GOLD) }
+            if index%7==0 { glint(mut pixels,xx,yy,4,GOLD) }
+            else { rect(mut pixels,xx,yy,2,3,GOLD) }
         }
         let yy = 229+(std.f32.sin(clock.cycle_ms(1650)*6.283185)*3.0).to_i64()
-        bevel(mut p,box_at(x-39,yy,78,29),GOLD,0x513826,0x2a1c21)
-        center(mut p,x,yy+5,"YOU",0,PAPER,2)
-        diamond(mut p,x,yy+32,6,GOLD)
-        diamond(mut p,x,yy+32,3,0x71412e)
+        bevel(mut pixels,box_at(x-39,yy,78,29),GOLD,0x513826,0x2a1c21)
+        center(mut pixels,x,yy+5,"YOU",0,PAPER,2)
+        diamond(mut pixels,x,yy+32,6,GOLD)
+        diamond(mut pixels,x,yy+32,3,0x71412e)
     }
 }
 
-priv fn cog(mut p:Vec<u8>,x:i64,y:i64,c:u64) {
-    for j in 0i64..8 {
-        let a = j.to_f64()*0.78539816
-        rect(mut p,x+(std.f64.cos(a)*11.0).to_i64()-2,y+(std.f64.sin(a)*11.0).to_i64()-2,5,5,c)
+priv fn cog(mut pixels:Vec<u8>,x:i64,y:i64,color:u64) {
+    for inner in 0i64..8 {
+        let angle = inner.to_f64()*0.78539816
+        rect(mut pixels,x+(std.f64.cos(angle)*11.0).to_i64()-2,y+(std.f64.sin(angle)*11.0).to_i64()-2,5,5,color)
     }
-    oval(mut p,x,y,11,11,c,256)
-    oval(mut p,x,y,6,6,INK,256)
-    oval(mut p,x,y,3,3,c,256)
+    oval(mut pixels,x,y,11,11,color,256)
+    oval(mut pixels,x,y,6,6,INK,256)
+    oval(mut pixels,x,y,3,3,color,256)
 }
 
-priv fn company_view(mut p:Vec<u8>,g:Game,pad:Pad) {
-    let t = ui.Time.from_ns(g.tick*16666667)
-    let tw = (t.cycle_ms(2200)*80.0).to_i64()
-    if tw<42 { glint(mut p,474,62,std.num.min(tw,42-tw)/2,PAPER) }
-    flame(mut p,80,350,g.tick)
-    flame(mut p,1200,350,g.tick+18)
-    plaque(mut p,settings_box(),hit(pad,settings_box()))
-    cog(mut p,1223,52,GOLD)
-    for i in 0..4u64 {
-        let x = card_x(i)
-        let active = g.who==i
-        let accent = role_color(i)
-        let id = g.classes[i]
-        plinth(mut p,x,active,accent,t)
-        sprite(mut p,id,x-8,449,5,0,1,g.tick+15*i,false,false)
-        let r = box_at(x-119,493,238,90)
-        plaque(mut p,r,active)
-        if !active && hit(pad,card(i)) { veil(mut p,x-113,499,226,78,0xccddff,22) }
-        let role = role_text(i)
-        let w = width(role,0,2)
-        role_icon(mut p,i,x-w/2-16,504)
-        lettering(mut p,x-w/2+15,507,role,0,accent,2)
-        center(mut p,x,531,class_name(id),2,PAPER,0)
+priv fn company_view(mut pixels:Vec<u8>,game:Game,pad:Pad) {
+    let clock = ui.Time.from_ns(game.tick*16666667)
+    let tw = (clock.cycle_ms(2200)*80.0).to_i64()
+    if tw<42 { glint(mut pixels,474,62,std.num.min(tw,42-tw)/2,PAPER) }
+    flame(mut pixels,80,350,game.tick)
+    flame(mut pixels,1200,350,game.tick+18)
+    plaque(mut pixels,settings_box(),hit(pad,settings_box()))
+    cog(mut pixels,1223,52,GOLD)
+    for index in 0..4u64 {
+        let x = card_x(index)
+        let active = game.who==index
+        let accent = role_color(index)
+        let id = game.classes[index]
+        plinth(mut pixels,x,active,accent,clock)
+        sprite(mut pixels,id,x-8,449,5,0,1,game.tick+15*index,false,false)
+        let area = box_at(x-119,493,238,90)
+        plaque(mut pixels,area,active)
+        if !active && hit(pad,card(index)) { veil(mut pixels,x-113,499,226,78,0xccddff,22) }
+        let role = role_text(index)
+        let wide = width(role,0,2)
+        role_icon(mut pixels,index,x-wide/2-16,504)
+        lettering(mut pixels,x-wide/2+15,507,role,0,accent,2)
+        center(mut pixels,x,531,class_name(id),2,PAPER,0)
         for dir in [-1i64,1i64] {
             let xx = x+dir*95
-            let over = hit(pad,arrow_box(i,dir))
-            if over { diamond(mut p,xx,539,17,0x755137) }
-            chevron(mut p,xx,538,dir,if over { PAPER } else { GOLD })
+            let over = hit(pad,arrow_box(index,dir))
+            if over { diamond(mut pixels,xx,539,17,0x755137) }
+            chevron(mut pixels,xx,538,dir,if over { PAPER } else { GOLD })
         }
-        let list = options(i)
-        for j in 0..list.len() {
-            let xx = x+(2*j.to_i64()+1-list.len().to_i64())*7
-            diamond(mut p,xx,569,3,if list[j]==id { GOLD } else { 0x695a4c })
+        let list = options(index)
+        for inner in 0..list.len() {
+            let xx = x+(2*inner.to_i64()+1-list.len().to_i64())*7
+            diamond(mut pixels,xx,569,3,if list[inner]==id { GOLD } else { 0x695a4c })
         }
     }
     let hint = if pad.controller { "D-pad left / right to choose your hero     -     Up / down to change class" }
         else { "Select a hero to control. Use the arrows to change classes." }
-    for i in 0..4u64 {
-        if hit(pad,card(i)) {
-            hint = match g.classes[i] {
+    for index in 0..4u64 {
+        if hit(pad,card(index)) {
+            hint = match game.classes[index] {
                 0 => "Knight   /   Draw enemies close with Taunt and shield your allies."
                 1 => "Archer   /   Stay at long range, apply Venom and line up Snipe."
                 2 => "Wizard   /   Ignite enemies and stand still to cast Comet."
@@ -157,72 +157,72 @@ priv fn company_view(mut p:Vec<u8>,g:Game,pad:Pad) {
             }
         }
     }
-    center(mut p,640,601,hint,1,MIST,0)
+    center(mut pixels,640,601,hint,1,MIST,0)
     let hot = hit(pad,launch_box())
-    let r = launch_box()
-    bevel(mut p,r,0xfad08a,if hot { 0xffe6a3 } else { 0xf6ce85 },if hot { 0xe3aa54 } else { 0xca883e })
-    rect(mut p,478,648,324,2,PAPER)
-    center(mut p,640,662,"ENTER BATTLE",3,0x2b1c21,1)
-    flourish(mut p,640,675,189,78,BRASS)
+    let area = launch_box()
+    bevel(mut pixels,area,0xfad08a,if hot { 0xffe6a3 } else { 0xf6ce85 },if hot { 0xe3aa54 } else { 0xca883e })
+    rect(mut pixels,478,648,324,2,PAPER)
+    center(mut pixels,640,662,"ENTER BATTLE",3,0x2b1c21,1)
+    flourish(mut pixels,640,675,189,78,BRASS)
     for x in [506i64,774i64] {
-        diamond(mut p,x,675,7,0x734227)
-        diamond(mut p,x,675,4,PAPER)
+        diamond(mut pixels,x,675,7,0x734227)
+        diamond(mut pixels,x,675,4,PAPER)
     }
-    center(mut p,640,744,if pad.controller { "[A]   Start     /     [LB]   Controls" } else { "[ENTER]   Start     /     [ESC]   Controls" },0,MIST,1)
+    center(mut pixels,640,744,if pad.controller { "[A]   Start     /     [LB]   Controls" } else { "[ENTER]   Start     /     [ESC]   Controls" },0,MIST,1)
 }
 
-priv fn button(mut p:Vec<u8>,r:ui.Rect,text:str,selected:bool) {
-    plaque(mut p,r,selected)
-    center(mut p,640,r.y.to_i64()+12,text,3,if selected { GOLD } else { PAPER },1)
+priv fn button(mut pixels:Vec<u8>,area:ui.Rect,text:str,selected:bool) {
+    plaque(mut pixels,area,selected)
+    center(mut pixels,640,area.y.to_i64()+12,text,3,if selected { GOLD } else { PAPER },1)
 }
 
-priv fn overlay(mut p:Vec<u8>,g:Game,pad:Pad) {
-    veil(mut p,0,0,1280,800,0x040912,163)
-    let paused = g.screen==.Paused
-    let win = g.screen==.Victory
+priv fn overlay(mut pixels:Vec<u8>,game:Game,pad:Pad) {
+    veil(mut pixels,0,0,1280,800,0x040912,163)
+    let paused = game.screen==.Paused
+    let win = game.screen==.Victory
     let heading = if paused { "PAUSED" } else if win { "VICTORY" } else { "PARTY WIPED" }
     let sub = if paused { "The encounter is suspended." } else if win { "All three groups defeated. The court is clear." } else { "Your party can try again at full strength." }
     let labels:Vec<str> = if paused { ["Resume","Restart","Change party","Controls","Quit"] }
         else { ["Play again","Change party","Quit"] }
-    plaque(mut p,box_at(390,161,500,if paused { 494 } else { 372 }),false)
-    flourish(mut p,640,197,14,128,GOLD)
-    diamond(mut p,640,197,7,if win { JADE } else { GOLD })
-    center(mut p,640,215,heading,5,if g.screen==.Wipe { ROSE } else { GOLD },2)
-    center(mut p,640,273,sub,1,MIST,0)
-    for j in 0..labels.len() {
-        let r = menu_box(j)
-        button(mut p,r,labels[j],g.cursor==j || hit(pad,r))
+    plaque(mut pixels,box_at(390,161,500,if paused { 494 } else { 372 }),false)
+    flourish(mut pixels,640,197,14,128,GOLD)
+    diamond(mut pixels,640,197,7,if win { JADE } else { GOLD })
+    center(mut pixels,640,215,heading,5,if game.screen==.Wipe { ROSE } else { GOLD },2)
+    center(mut pixels,640,273,sub,1,MIST,0)
+    for inner in 0..labels.len() {
+        let area = menu_box(inner)
+        button(mut pixels,area,labels[inner],game.cursor==inner || hit(pad,area))
     }
 }
 
-priv fn control_view(mut p:Vec<u8>,g:Game,pad:Pad) {
-    veil(mut p,0,0,1280,800,0x040912,165)
-    plaque(mut p,box_at(309,85,662,638),false)
-    center(mut p,640,107,"CONTROLS",5,GOLD,2)
-    let tip = if g.binding<14 { "Press a key to assign it. Click to cancel." }
+priv fn control_view(mut pixels:Vec<u8>,game:Game,pad:Pad) {
+    veil(mut pixels,0,0,1280,800,0x040912,165)
+    plaque(mut pixels,box_at(309,85,662,638),false)
+    center(mut pixels,640,107,"CONTROLS",5,GOLD,2)
+    let tip = if game.binding<14 { "Press a key to assign it. Click to cancel." }
         else { "Click a binding to change it. Matching keys swap." }
-    center(mut p,640,168,tip,1,PAPER,0)
+    center(mut pixels,640,168,tip,1,PAPER,0)
     let labels:Vec<str> = ["Move up","Move left","Move down","Move right","Skill 1","Skill 2","Skill 3",
         "Skill 4","Skill 5","Skill 6","Skill 7","Skill 8 / Hold: inspect","Cycle target","Pause"]
-    for i in 0..14u64 {
-        let r = bind_box(i)
-        let x = r.x.to_i64()
-        let y = r.y.to_i64()
-        let active = hit(pad,r) || g.binding==i
-        fill(mut p,r,if active { 0x3d3c3b } else { 0x233141 })
-        label(mut p,x+11,y+10,labels[i],1,if active { GOLD } else { PAPER })
-        let key = if g.binding==i { "..." } else { key_name(g.keys[i]) }
-        center(mut p,x+239,y+11,key,0,GOLD,0)
+    for index in 0..14u64 {
+        let area = bind_box(index)
+        let x = area.x.to_i64()
+        let y = area.y.to_i64()
+        let active = hit(pad,area) || game.binding==index
+        fill(mut pixels,area,if active { 0x3d3c3b } else { 0x233141 })
+        label(mut pixels,x+11,y+10,labels[index],1,if active { GOLD } else { PAPER })
+        let key = if game.binding==index { "..." } else { key_name(game.keys[index]) }
+        center(mut pixels,x+239,y+11,key,0,GOLD,0)
     }
-    label(mut p,361,576,"Stick dead zone",1,PAPER)
+    label(mut pixels,361,576,"Stick dead zone",1,PAPER)
     for dir in [-1i64,1i64] {
-        let r = dead_box(dir)
-        plaque(mut p,r,hit(pad,r))
-        chevron(mut p,r.x.to_i64()+21,587,dir,GOLD)
+        let area = dead_box(dir)
+        plaque(mut pixels,area,hit(pad,area))
+        chevron(mut pixels,area.x.to_i64()+21,587,dir,GOLD)
     }
-    center(mut p,774,576,"${g.dead}%",1,GOLD,0)
-    plaque(mut p,reset_box(),hit(pad,reset_box()))
-    center(mut p,495,652,if pad.controller { "Y   Defaults" } else { "Defaults" },1,MIST,0)
-    plaque(mut p,done_box(),true)
-    center(mut p,783,652,if pad.controller { "A   Done" } else { "Done" },1,GOLD,0)
+    center(mut pixels,774,576,"${game.dead}%",1,GOLD,0)
+    plaque(mut pixels,reset_box(),hit(pad,reset_box()))
+    center(mut pixels,495,652,if pad.controller { "Y   Defaults" } else { "Defaults" },1,MIST,0)
+    plaque(mut pixels,done_box(),true)
+    center(mut pixels,783,652,if pad.controller { "A   Done" } else { "Done" },1,GOLD,0)
 }

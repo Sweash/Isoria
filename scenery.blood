@@ -2,28 +2,28 @@ namespace isoria
 
 // Scenery is rendered only at startup. The sky and mountains use a coarser
 // two-pixel grid than the HUD, so distant objects have a pixel-art silhouette.
-priv fn noise(n:i64, range:i64) -> i64 {
-    let v = ((n+8000000)*31337)%104729
-    (v*v*17+v*239+65537)%104729%range
+priv fn noise(seed:i64, range:i64) -> i64 {
+    let value = ((seed+8000000)*31337)%104729
+    (value*value*17+value*239+65537)%104729%range
 }
 
-priv fn pine(mut p:Vec<u8>, x:i64,y:i64,h:i64, c:u64, lit:u64) {
-    let t = std.num.max(2i64,h/36)
-    rect(mut p,x-1,y-h,2,h,c)
-    for i in 0i64..h*8/10 {
-        if i%2 == 0 {
-            let b = i*22/100
+priv fn pine(mut pixels:Vec<u8>, x:i64,y:i64,high:i64, color:u64, lit:u64) {
+    let thickness = std.num.max(2i64,high/36)
+    rect(mut pixels,x-1,y-high,2,high,color)
+    for index in 0i64..high*8/10 {
+        if index%2 == 0 {
+            let spread = index*22/100
             for sign in [-1i64,1i64] {
-                let w = (b*(10+noise(i+x+sign,8))/16+2)/2*2
-                let xx = if sign < 0 { x-w } else { x }
-                let yy = y-h+i
-                rect(mut p,xx,yy,w,3,c)
-                if i%10 == 0 || noise(x+i,5)==0 {
-                    line(mut p,x,yy-w/3,x+sign*w,yy+3,2,lit)
-                    line(mut p,x,yy-w/3+2,x+sign*w,yy+5,3,c)
-                    for k in 0i64..w/4 {
-                        let j = noise(k*i+x,w)
-                        rect(mut p,x+sign*j,yy+(j-w)/3,2,2+noise(k+xx,t*2),c)
+                let wide = (spread*(10+noise(index+x+sign,8))/16+2)/2*2
+                let xx = if sign < 0 { x-wide } else { x }
+                let yy = y-high+index
+                rect(mut pixels,xx,yy,wide,3,color)
+                if index%10 == 0 || noise(x+index,5)==0 {
+                    line(mut pixels,x,yy-wide/3,x+sign*wide,yy+3,2,lit)
+                    line(mut pixels,x,yy-wide/3+2,x+sign*wide,yy+5,3,color)
+                    for offset in 0i64..wide/4 {
+                        let twig = noise(offset*index+x,wide)
+                        rect(mut pixels,x+sign*twig,yy+(twig-wide)/3,2,2+noise(offset+xx,thickness*2),color)
                     }
                 }
             }
@@ -31,268 +31,268 @@ priv fn pine(mut p:Vec<u8>, x:i64,y:i64,h:i64, c:u64, lit:u64) {
     }
 }
 
-priv fn tower(mut p:Vec<u8>,x:i64,y:i64,w:i64,h:i64,spire:bool) {
-    let top = y-h
-    let a = 0x24344eu64
-    let b = 0x3c4861u64
-    rect(mut p,x-w/2,top,w,h,a)
-    rect(mut p,x+w/6,top,w/3,h,b)
-    rect(mut p,x+w/2-2,top,2,h,0x64637a)
-    for j in 0i64..3 {
-        let yy = top+j*h/3
-        rect(mut p,x-w/2-2,yy,w+4,4,a)
-        rect(mut p,x-w/2-2,yy,w+4,1,0x67637b)
-        for k in 0i64..w/8 {
-            let xx = x-w/2+3+k*8
-            rect(mut p,xx,yy+9,3,7,0x14263e)
+priv fn tower(mut pixels:Vec<u8>,x:i64,y:i64,wide:i64,high:i64,spire:bool) {
+    let top = y-high
+    let dark = 0x24344eu64
+    let light = 0x3c4861u64
+    rect(mut pixels,x-wide/2,top,wide,high,dark)
+    rect(mut pixels,x+wide/6,top,wide/3,high,light)
+    rect(mut pixels,x+wide/2-2,top,2,high,0x64637a)
+    for inner in 0i64..3 {
+        let yy = top+inner*high/3
+        rect(mut pixels,x-wide/2-2,yy,wide+4,4,dark)
+        rect(mut pixels,x-wide/2-2,yy,wide+4,1,0x67637b)
+        for offset in 0i64..wide/8 {
+            let xx = x-wide/2+3+offset*8
+            rect(mut pixels,xx,yy+9,3,7,0x14263e)
             if noise(xx+yy,4)==1 {
-                rect(mut p,xx+1,yy+10,2,5,0xffcb77)
-                oval(mut p,xx+1,yy+12,7,8,0xeb8455,43)
+                rect(mut pixels,xx+1,yy+10,2,5,0xffcb77)
+                oval(mut pixels,xx+1,yy+12,7,8,0xeb8455,43)
             }
         }
     }
     if spire {
-        for j in 0i64..w {
-            let ww = (w-j)*6/10
-            rect(mut p,x-ww,top-j*2,ww*2+2,2,0x172b43)
-            rect(mut p,x+ww/4,top-j*2,ww*3/4+1,2,0x38435c)
-            rect(mut p,x+ww,top-j*2,2,2,0x7d6574)
+        for inner in 0i64..wide {
+            let ww = (wide-inner)*6/10
+            rect(mut pixels,x-ww,top-inner*2,ww*2+2,2,0x172b43)
+            rect(mut pixels,x+ww/4,top-inner*2,ww*3/4+1,2,0x38435c)
+            rect(mut pixels,x+ww,top-inner*2,2,2,0x7d6574)
         }
-        let t = top-w*2
-        rect(mut p,x,t-14,2,20,0x233349)
-        for k in 0i64..w*2/3 {
-            rect(mut p,x-k,t-12+k/5,1,9-k*10/w,0x9b4957)
+        let peak = top-wide*2
+        rect(mut pixels,x,peak-14,2,20,0x233349)
+        for offset in 0i64..wide*2/3 {
+            rect(mut pixels,x-offset,peak-12+offset/5,1,9-offset*10/wide,0x9b4957)
         }
     } else {
-        for j in 0i64..w/8+1 { rect(mut p,x-w/2-2+j*8,top-5,4,6,a) }
+        for inner in 0i64..wide/8+1 { rect(mut pixels,x-wide/2-2+inner*8,top-5,4,6,dark) }
     }
 }
 
-priv fn sunset(mut p:Vec<u8>) {
-    gradient(mut p,box_at(0,0,1280,206),0x071429,0x315379)
-    gradient(mut p,box_at(0,206,1280,128),0x315379,0xcf8791)
-    gradient(mut p,box_at(0,334,1280,120),0xcf8791,0xf5bd82)
-    for j in 0i64..250 {
-        let x = noise(j*7,1280)
-        let y = noise(j*39,195)
-        let c = color_at(0x506581,0xffefbf,noise(j,100).to_f32()/100.0)
-        if j%17 == 0 { glint(mut p,x,y,4,c) }
-        else { rect(mut p,x,y,2,2,c) }
+priv fn sunset(mut pixels:Vec<u8>) {
+    gradient(mut pixels,box_at(0,0,1280,206),0x071429,0x315379)
+    gradient(mut pixels,box_at(0,206,1280,128),0x315379,0xcf8791)
+    gradient(mut pixels,box_at(0,334,1280,120),0xcf8791,0xf5bd82)
+    for inner in 0i64..250 {
+        let x = noise(inner*7,1280)
+        let y = noise(inner*39,195)
+        let color = color_at(0x506581,0xffefbf,noise(inner,100).to_f32()/100.0)
+        if inner%17 == 0 { glint(mut pixels,x,y,4,color) }
+        else { rect(mut pixels,x,y,2,2,color) }
     }
-    for i in 0i64..42 {
-        let r = 164-i*3
-        oval(mut p,984,135,r,r,0x8bcfff,5)
+    for index in 0i64..42 {
+        let radius = 164-index*3
+        oval(mut pixels,984,135,radius,radius,0x8bcfff,5)
     }
-    for j in -51i64..=51 {
-        let w = std.u64.isqrt((51*51-j*j).to_u64()).to_i64()/2*2
-        rect(mut p,984-w,135+j,w*2+2,1,color_at(0xffefd0,0xf1c3ac,(j+51).to_f32()/102.0))
+    for inner in -51i64..=51 {
+        let wide = std.u64.isqrt((51*51-inner*inner).to_u64()).to_i64()/2*2
+        rect(mut pixels,984-wide,135+inner,wide*2+2,1,color_at(0xffefd0,0xf1c3ac,(inner+51).to_f32()/102.0))
     }
-    for j in 0i64..56 {
-        let x = noise(7*j,82)-41
-        let y = noise(39*j,66)-33
-        if x*x+y*y<1700 { veil(mut p,984+x,135+y,noise(j*13,12)+4,4,0xd18d97,48) }
+    for inner in 0i64..56 {
+        let x = noise(7*inner,82)-41
+        let y = noise(39*inner,66)-33
+        if x*x+y*y<1700 { veil(mut pixels,984+x,135+y,noise(inner*13,12)+4,4,0xd18d97,48) }
     }
     for layer in 0i64..2 {
-        for j in 0i64..24 {
-            let x = noise(j*71+layer,1440)-80
-            let y = 116+noise(j*47+layer,171)
+        for inner in 0i64..24 {
+            let x = noise(inner*71+layer,1440)-80
+            let y = 116+noise(inner*47+layer,171)
             let ink = if layer==0 { 0x65729au64 } else { 0x243c62u64 }
-            for k in 0i64..21 {
-                let xx = noise(k+j,150)
-                let yy = (xx-75)*(xx-75)/370+noise(k+j,11)
-                veil(mut p,x+xx,y+yy*2,noise(k*j,92)+8,noise(k*5,6)*2+2,ink,52)
+            for offset in 0i64..21 {
+                let xx = noise(offset+inner,150)
+                let yy = (xx-75)*(xx-75)/370+noise(offset+inner,11)
+                veil(mut pixels,x+xx,y+yy*2,noise(offset*inner,92)+8,noise(offset*5,6)*2+2,ink,52)
             }
-            veil(mut p,x+40,y+42,106,2,0xf2ab97,90)
+            veil(mut pixels,x+40,y+42,106,2,0xf2ab97,90)
         }
     }
     // Faceted ridgelines with long shadows and snow catching the last light.
     for depth in 0i64..3 {
         let dark = match depth { 0=>0x52587au64, 1=>0x344962, _=>0x1e374e }
         let sun = match depth { 0=>0xb88797u64, 1=>0x72627d, _=>0x45596b }
-        for i in 0i64..11 {
-            let cx = i*138+noise(i+depth*43,97)-76
-            let cy = 190+depth*52+noise(i*23+depth*12,108)
-            let wing = 160+noise(i*5,115)
+        for index in 0i64..11 {
+            let cx = index*138+noise(index+depth*43,97)-76
+            let cy = 190+depth*52+noise(index*23+depth*12,108)
+            let wing = 160+noise(index*5,115)
             let jitter = 0i64
-            for k in -wing..=wing {
-                jitter = std.num.clamp(jitter+noise(k+cx,5)-2,-10i64,10i64)
-                let xx = cx+k
-                let slope = if k < 0 { -k*8/10 } else { k*6/10 }
+            for offset in -wing..=wing {
+                jitter = std.num.clamp(jitter+noise(offset+cx,5)-2,-10i64,10i64)
+                let xx = cx+offset
+                let slope = if offset < 0 { -offset*8/10 } else { offset*6/10 }
                 let yy = cy+slope+jitter
                 if yy < 440 {
-                    rect(mut p,xx,yy,1,451-yy,dark)
-                    if k>0 {
-                        let z = (slope+12+jitter+noise(k/7+cx,16))/2
-                        rect(mut p,xx,yy,1,z,sun)
-                        rect(mut p,xx,yy+z+3,1,z/3,sun)
+                    rect(mut pixels,xx,yy,1,451-yy,dark)
+                    if offset>0 {
+                        let far = (slope+12+jitter+noise(offset/7+cx,16))/2
+                        rect(mut pixels,xx,yy,1,far,sun)
+                        rect(mut pixels,xx,yy+far+3,1,far/3,sun)
                     }
-                    if slope<32 && depth==0 { rect(mut p,xx,yy,1,(32-slope)/3+noise(k/5,7),0xc3949d) }
+                    if slope<32 && depth==0 { rect(mut pixels,xx,yy,1,(32-slope)/3+noise(offset/5,7),0xc3949d) }
                 }
             }
         }
-        for k in 0i64..45 { veil(mut p,0,271+depth*45+k*3,1280,3,0xce8d91,(k*2).to_u64()) }
+        for offset in 0i64..45 { veil(mut pixels,0,271+depth*45+offset*3,1280,3,0xce8d91,(offset*2).to_u64()) }
     }
-    tower(mut p,164,304,30,133,true)
-    tower(mut p,221,298,42,166,true)
-    tower(mut p,274,297,23,111,true)
-    tower(mut p,182,302,24,87,true)
-    tower(mut p,243,302,29,100,true)
-    tower(mut p,122,308,22,93,false)
-    tower(mut p,303,310,18,89,false)
-    for j in 0i64..6 { tower(mut p,141+j*31,304,32,55+noise(j,22),false) }
+    tower(mut pixels,164,304,30,133,true)
+    tower(mut pixels,221,298,42,166,true)
+    tower(mut pixels,274,297,23,111,true)
+    tower(mut pixels,182,302,24,87,true)
+    tower(mut pixels,243,302,29,100,true)
+    tower(mut pixels,122,308,22,93,false)
+    tower(mut pixels,303,310,18,89,false)
+    for inner in 0i64..6 { tower(mut pixels,141+inner*31,304,32,55+noise(inner,22),false) }
     for x in 0i64..465 {
         let y = 273+(x-196)*(x-196)/392+noise(x/7,10)
-        rect(mut p,x,y,1,448-y,0x152941)
-        rect(mut p,x,y,1,noise(x/6,40),0x26374d)
+        rect(mut pixels,x,y,1,448-y,0x152941)
+        rect(mut pixels,x,y,1,noise(x/6,40),0x26374d)
     }
-    for d in 0i64..3 {
-        for j in 0i64..96 {
-            let x = j*14+noise(j+d,14)
-            let h = 45+noise(j*9+d,55)+(x-640)*(x-640)/3200
-            let y = 431+21*d
-            let c = match d { 0=>0x22374bu64,1=>0x152d40,_=>0x0b1c2b }
-            pine(mut p,x,y,h,c,0x34475b)
+    for layer_depth in 0i64..3 {
+        for inner in 0i64..96 {
+            let x = inner*14+noise(inner+layer_depth,14)
+            let high = 45+noise(inner*9+layer_depth,55)+(x-640)*(x-640)/3200
+            let y = 431+21*layer_depth
+            let color = match layer_depth { 0=>0x22374bu64,1=>0x152d40,_=>0x0b1c2b }
+            pine(mut pixels,x,y,high,color,0x34475b)
         }
     }
     for sign in [-1i64,1i64] {
-        for i in 0i64..6 {
-            let x = 640+sign*(642-i*28)
-            pine(mut p,x,477,422-i*51+noise(x,49),0x081521,0x183143)
+        for index in 0i64..6 {
+            let x = 640+sign*(642-index*28)
+            pine(mut pixels,x,477,422-index*51+noise(x,49),0x081521,0x183143)
         }
     }
-    for i in 0i64..80 { veil(mut p,0,300+i*2,1280,2,0x0b1a2a,(i*2).to_u64()) }
+    for index in 0i64..80 { veil(mut pixels,0,300+index*2,1280,2,0x0b1a2a,(index*2).to_u64()) }
 }
 
 // Diamond masonry. Each slab has an independent bevel, hue and fracture pattern.
-priv fn stone(mut p:Vec<u8>,x:i64,y:i64,seed:i64,dim:bool) {
+priv fn stone(mut pixels:Vec<u8>,x:i64,y:i64,seed:i64,dim:bool) {
     let col = color_at(0x273440,0x4c5357,noise(seed,97).to_f32()/100.0)
     let top = if dim { color_at(col,0x0b1722,0.44) } else { col }
     let rim = color_at(top,0xbab393,0.22)
-    for j in -20i64..=20 {
-        let w = 40-std.num.max(-j,j)*2
-        rect(mut p,x-w,y+j,w*2,1,0x14202b)
-        if w>3 {
-            rect(mut p,x-w+2,y+j,w*2-4,1,top)
-            if j<0 {
-                rect(mut p,x-w+2,y+j,3,1,rim)
-                rect(mut p,x+w-5,y+j,3,1,rim)
+    for inner in -20i64..=20 {
+        let wide = 40-std.num.max(-inner,inner)*2
+        rect(mut pixels,x-wide,y+inner,wide*2,1,0x14202b)
+        if wide>3 {
+            rect(mut pixels,x-wide+2,y+inner,wide*2-4,1,top)
+            if inner<0 {
+                rect(mut pixels,x-wide+2,y+inner,3,1,rim)
+                rect(mut pixels,x+wide-5,y+inner,3,1,rim)
             }
         }
     }
-    for k in 0i64..12 {
-        let xx = noise(seed+k,48)-24
-        let yy = noise(seed*17+k,14)-7
-        veil(mut p,x+xx,y+yy,noise(seed*2+k,8)+2,2,if k%2==0 { 0xd8c6b1 } else { 0x0a1223 },26)
+    for offset in 0i64..12 {
+        let xx = noise(seed+offset,48)-24
+        let yy = noise(seed*17+offset,14)-7
+        veil(mut pixels,x+xx,y+yy,noise(seed*2+offset,8)+2,2,if offset%2==0 { 0xd8c6b1 } else { 0x0a1223 },26)
     }
     if seed%5==1 {
-        line(mut p,x-23,y-8,x-9,y+3,1,0x16232c)
-        line(mut p,x-9,y+3,x+6,y-2,1,0x16232c)
-        line(mut p,x-9,y+3,x-16,y+11,1,0x16232c)
+        line(mut pixels,x-23,y-8,x-9,y+3,1,0x16232c)
+        line(mut pixels,x-9,y+3,x+6,y-2,1,0x16232c)
+        line(mut pixels,x-9,y+3,x-16,y+11,1,0x16232c)
     }
 }
 
-priv fn terrace(mut p:Vec<u8>, start:i64) {
-    rect(mut p,0,start,1280,800-start,0x142432)
-    for j in 0i64..(800-start)/20+2 {
-        for i in -1i64..17 {
-            stone(mut p,i*80+40*(j%2),start+j*20,j*89+i*3,start>0)
+priv fn terrace(mut pixels:Vec<u8>, start:i64) {
+    rect(mut pixels,0,start,1280,800-start,0x142432)
+    for inner in 0i64..(800-start)/20+2 {
+        for index in -1i64..17 {
+            stone(mut pixels,index*80+40*(inner%2),start+inner*20,inner*89+index*3,start>0)
         }
     }
-    for j in 0i64..450 {
-        let x = noise(j*123,1280)
-        let y = start+noise(j*113,800-start)
+    for inner in 0i64..450 {
+        let x = noise(inner*123,1280)
+        let y = start+noise(inner*113,800-start)
         if x < 203 || x > 1077 || y < start+26 || y > 639 {
-            for k in 0i64..8 {
-                let xx = x+noise(j*7+k,48)
-                let yy = y+noise(j*3+k,16)
-                rect(mut p,xx,yy,noise(k+j,14)+2,3,0x1d3435)
-                rect(mut p,xx,yy-1,5,2,0x425546)
+            for offset in 0i64..8 {
+                let xx = x+noise(inner*7+offset,48)
+                let yy = y+noise(inner*3+offset,16)
+                rect(mut pixels,xx,yy,noise(offset+inner,14)+2,3,0x1d3435)
+                rect(mut pixels,xx,yy-1,5,2,0x425546)
             }
         }
     }
-    for k in 0i64..100 {
-        let y = 799-k*2
-        veil(mut p,0,y-1,1280,2,0x040a14,(220-2*k).to_u64())
-        veil(mut p,k*3,0,3,800,0x030916,(166-k*3/2).to_u64())
-        veil(mut p,1277-k*3,0,3,800,0x030916,(166-k*3/2).to_u64())
+    for offset in 0i64..100 {
+        let y = 799-offset*2
+        veil(mut pixels,0,y-1,1280,2,0x040a14,(220-2*offset).to_u64())
+        veil(mut pixels,offset*3,0,3,800,0x030916,(166-offset*3/2).to_u64())
+        veil(mut pixels,1277-offset*3,0,3,800,0x030916,(166-offset*3/2).to_u64())
     }
 }
 
-priv fn pillar(mut p:Vec<u8>,x:i64,y:i64,h:i64) {
-    oval(mut p,x,y+5,58,18,0x050a14,144)
-    for i in 0i64..h/16 {
-        let w = if i<2 || i==h/16-1 { 38i64 } else { 27i64 }
-        let yy = y-i*16
-        rect(mut p,x-w,yy-18,w*2,17,0x121c29)
-        rect(mut p,x-w+2,yy-17,w*2-4,15,0x303443)
-        rect(mut p,x-w+2,yy-17,w*2-4,2,0x67616a)
-        rect(mut p,x+w/3,yy-15,w*2/3-2,13,0x191f30)
-        rect(mut p,x-w+5,yy-14,5,10,0x474554)
-        for k in 0i64..4 { rect(mut p,x-w+noise(i*19+k,w*2),yy-16,3,5,0x202935) }
+priv fn pillar(mut pixels:Vec<u8>,x:i64,y:i64,high:i64) {
+    oval(mut pixels,x,y+5,58,18,0x050a14,144)
+    for index in 0i64..high/16 {
+        let wide = if index<2 || index==high/16-1 { 38i64 } else { 27i64 }
+        let yy = y-index*16
+        rect(mut pixels,x-wide,yy-18,wide*2,17,0x121c29)
+        rect(mut pixels,x-wide+2,yy-17,wide*2-4,15,0x303443)
+        rect(mut pixels,x-wide+2,yy-17,wide*2-4,2,0x67616a)
+        rect(mut pixels,x+wide/3,yy-15,wide*2/3-2,13,0x191f30)
+        rect(mut pixels,x-wide+5,yy-14,5,10,0x474554)
+        for offset in 0i64..4 { rect(mut pixels,x-wide+noise(index*19+offset,wide*2),yy-16,3,5,0x202935) }
     }
-    diamond(mut p,x,y-h+43,14,0x0f1721)
-    diamond(mut p,x,y-h+43,10,BRASS)
-    diamond(mut p,x,y-h+43,7,0x58372d)
-    diamond(mut p,x,y-h+43,3,GOLD)
-    for k in 0i64..12 {
-        rect(mut p,x-18-k,y-h-15+k*2,36+k*2,2,if k%4==0 { BRASS } else { 0x432936 })
+    diamond(mut pixels,x,y-high+43,14,0x0f1721)
+    diamond(mut pixels,x,y-high+43,10,BRASS)
+    diamond(mut pixels,x,y-high+43,7,0x58372d)
+    diamond(mut pixels,x,y-high+43,3,GOLD)
+    for offset in 0i64..12 {
+        rect(mut pixels,x-18-offset,y-high-15+offset*2,36+offset*2,2,if offset%4==0 { BRASS } else { 0x432936 })
     }
-    for k in 0i64..24 { oval(mut p,x,y-h-28,132-k*5,132-k*5,0xff8a30,6) }
+    for offset in 0i64..24 { oval(mut pixels,x,y-high-28,132-offset*5,132-offset*5,0xff8a30,6) }
 }
 
-priv fn flame(mut p:Vec<u8>, x:i64,y:i64,tick:u64) {
-    let t = (tick/5%128).to_i64()
-    for i in 0i64..18 {
-        let w = (18-i)*5/4
-        let xx = x+noise(t+i/4,8)-4
-        rect(mut p,xx-w,y-2*i,w*2+2,3,0xff772c)
-        rect(mut p,xx-w/2,y-2*i,w,3,0xffc448)
-        if i<10 { rect(mut p,x-9+i,y-2*i,18-2*i,2,0xfff9ad) }
+priv fn flame(mut pixels:Vec<u8>, x:i64,y:i64,tick:u64) {
+    let time = (tick/5%128).to_i64()
+    for index in 0i64..18 {
+        let wide = (18-index)*5/4
+        let xx = x+noise(time+index/4,8)-4
+        rect(mut pixels,xx-wide,y-2*index,wide*2+2,3,0xff772c)
+        rect(mut pixels,xx-wide/2,y-2*index,wide,3,0xffc448)
+        if index<10 { rect(mut pixels,x-9+index,y-2*index,18-2*index,2,0xfff9ad) }
     }
-    for i in 0i64..10 {
-        let a = ((tick/2).to_i64()+noise(i,65))%66
-        rect(mut p,x+noise(i*3+t/4,36)-18,y-a,2,3,0xffcd6f)
+    for index in 0i64..10 {
+        let rise = ((tick/2).to_i64()+noise(index,65))%66
+        rect(mut pixels,x+noise(index*3+time/4,36)-18,y-rise,2,3,0xffcd6f)
     }
 }
 
 priv fn landscape() -> Vec<u8> {
-    let p = blank()
-    sunset(mut p)
-    terrace(mut p,425)
-    for x in [80i64,1200i64] { pillar(mut p,x,477,112) }
-    for i in 0i64..109 {
-        veil(mut p,0,436+i*4,1280,4,0x050c18,(i+88).to_u64())
+    let pixels = blank()
+    sunset(mut pixels)
+    terrace(mut pixels,425)
+    for x in [80i64,1200i64] { pillar(mut pixels,x,477,112) }
+    for index in 0i64..109 {
+        veil(mut pixels,0,436+index*4,1280,4,0x050c18,(index+88).to_u64())
     }
-    p
+    pixels
 }
 
 priv fn dungeon() -> Vec<u8> {
-    let p = blank()
-    terrace(mut p,0)
-    for r in [176i64,180i64,199i64,202i64,75i64,72i64] {
-        ring(mut p,640,377,r,r/2,2,0x655a48)
+    let pixels = blank()
+    terrace(mut pixels,0)
+    for radius in [176i64,180i64,199i64,202i64,75i64,72i64] {
+        ring(mut pixels,640,377,radius,radius/2,2,0x655a48)
     }
-    for k in 0i64..32 {
-        let a = k.to_f64()*0.19634954
-        let x = 640+(std.f64.cos(a)*190.0).to_i64()
-        let y = 377+(std.f64.sin(a)*95.0).to_i64()
-        diamond(mut p,x,y,if k%4==0 { 6 } else { 3 },0x857052)
+    for offset in 0i64..32 {
+        let angle = offset.to_f64()*0.19634954
+        let x = 640+(std.f64.cos(angle)*190.0).to_i64()
+        let y = 377+(std.f64.sin(angle)*95.0).to_i64()
+        diamond(mut pixels,x,y,if offset%4==0 { 6 } else { 3 },0x857052)
     }
     for sign in [-1i64,1i64] {
-        line(mut p,640,300,640+sign*142,377,3,0x635744)
-        line(mut p,640,454,640+sign*142,377,3,0x635744)
-        line(mut p,640,322,640+sign*106,377,2,0x635744)
-        line(mut p,640,432,640+sign*106,377,2,0x635744)
+        line(mut pixels,640,300,640+sign*142,377,3,0x635744)
+        line(mut pixels,640,454,640+sign*142,377,3,0x635744)
+        line(mut pixels,640,322,640+sign*106,377,2,0x635744)
+        line(mut pixels,640,432,640+sign*106,377,2,0x635744)
     }
-    for i in 0i64..18 {
-        let x = i*76
-        pillar(mut p,x,54+noise(i,10),144)
+    for index in 0i64..18 {
+        let x = index*76
+        pillar(mut pixels,x,54+noise(index,10),144)
     }
     for x in [190i64,1090i64] {
-        for y in [156i64,404i64,652i64] { pillar(mut p,x,y,96) }
+        for y in [156i64,404i64,652i64] { pillar(mut pixels,x,y,96) }
     }
-    for j in 0i64..15 {
-        veil(mut p,0,j*6,1280,6,0x0a1422,(173-j*11).to_u64())
+    for inner in 0i64..15 {
+        veil(mut pixels,0,inner*6,1280,6,0x0a1422,(173-inner*11).to_u64())
     }
-    p
+    pixels
 }

@@ -13,118 +13,118 @@ priv const SKY: u64 = 0x8acfff
 
 priv fn blank() -> Vec<u8> { Vec.filled(4096000, 255) }
 
-priv fn box_at(x:i64, y:i64, w:i64, h:i64) -> ui.Rect {
-    ui.Rect.new(x.to_f32(), y.to_f32(), w.to_f32(), h.to_f32())
+priv fn box_at(x:i64, y:i64, wide:i64, high:i64) -> ui.Rect {
+    ui.Rect.new(x.to_f32(), y.to_f32(), wide.to_f32(), high.to_f32())
 }
 
-priv fn color_at(a:u64, b:u64, fraction:f32) -> u64 {
-    let c = ui.Color.mix_srgb(ui.Color.from_rgb(a.to_u32(),1.0),ui.Color.from_rgb(b.to_u32(),1.0),fraction)
-    ui.linear_to_srgb_u8(c.r).to_u64()*65536 + ui.linear_to_srgb_u8(c.g).to_u64()*256 + ui.linear_to_srgb_u8(c.b).to_u64()
+priv fn color_at(from:u64, to:u64, fraction:f32) -> u64 {
+    let color = ui.Color.mix_srgb(ui.Color.from_rgb(from.to_u32(),1.0),ui.Color.from_rgb(to.to_u32(),1.0),fraction)
+    ui.linear_to_srgb_u8(color.r).to_u64()*65536 + ui.linear_to_srgb_u8(color.g).to_u64()*256 + ui.linear_to_srgb_u8(color.b).to_u64()
 }
 
-priv fn rect(mut p:Vec<u8>, x:i64, y:i64, w:i64, h:i64, c:u64) {
+priv fn rect(mut pixels:Vec<u8>, x:i64, y:i64, wide:i64, high:i64, color:u64) {
     let left = std.num.max(0i64,x)
     let top = std.num.max(0i64,y)
-    let right = std.num.min(1280i64,x+w)
-    let bottom = std.num.min(800i64,y+h)
+    let right = std.num.min(1280i64,x+wide)
+    let bottom = std.num.min(800i64,y+high)
     if left >= right || top >= bottom { return }
-    let rgb = ui.rgb_bytes(c.to_u32())
+    let rgb = ui.rgb_bytes(color.to_u32())
     for row in top..bottom {
-        let i = (row*5120+left*4).to_u64()
+        let offset = (row*5120+left*4).to_u64()
         for _ in left..right {
-            p[i] = rgb[0]
-            p[i+1] = rgb[1]
-            p[i+2] = rgb[2]
-            i += 4
+            pixels[offset] = rgb[0]
+            pixels[offset+1] = rgb[1]
+            pixels[offset+2] = rgb[2]
+            offset += 4
         }
     }
 }
 
-priv fn veil(mut p:Vec<u8>, x:i64, y:i64, w:i64, h:i64, c:u64, opacity:u64) {
+priv fn veil(mut pixels:Vec<u8>, x:i64, y:i64, wide:i64, high:i64, color:u64, opacity:u64) {
     let left = std.num.max(0i64,x)
     let top = std.num.max(0i64,y)
-    let right = std.num.min(1280i64,x+w)
-    let bottom = std.num.min(800i64,y+h)
+    let right = std.num.min(1280i64,x+wide)
+    let bottom = std.num.min(800i64,y+high)
     if left >= right || top >= bottom { return }
-    let rgb = ui.rgb_bytes(c.to_u32())
-    let a = std.num.min(256u64,opacity)
-    let inv = 256-a
-    let r = rgb[0].to_u64()*a
-    let g = rgb[1].to_u64()*a
-    let b = rgb[2].to_u64()*a
+    let rgb = ui.rgb_bytes(color.to_u32())
+    let alpha = std.num.min(256u64,opacity)
+    let inv = 256-alpha
+    let red = rgb[0].to_u64()*alpha
+    let green = rgb[1].to_u64()*alpha
+    let blue = rgb[2].to_u64()*alpha
     for row in top..bottom {
-        let i = (row*5120+left*4).to_u64()
+        let offset = (row*5120+left*4).to_u64()
         for _ in left..right {
-            p[i] = ((p[i].to_u64()*inv+r)>>8).to_u8()
-            p[i+1] = ((p[i+1].to_u64()*inv+g)>>8).to_u8()
-            p[i+2] = ((p[i+2].to_u64()*inv+b)>>8).to_u8()
-            i += 4
+            pixels[offset] = ((pixels[offset].to_u64()*inv+red)>>8).to_u8()
+            pixels[offset+1] = ((pixels[offset+1].to_u64()*inv+green)>>8).to_u8()
+            pixels[offset+2] = ((pixels[offset+2].to_u64()*inv+blue)>>8).to_u8()
+            offset += 4
         }
     }
 }
 
-priv fn fill(mut p:Vec<u8>, r:ui.Rect, c:u64) {
-    rect(mut p,r.x.to_i64(),r.y.to_i64(),r.w.to_i64(),r.h.to_i64(),c)
+priv fn fill(mut pixels:Vec<u8>, area:ui.Rect, color:u64) {
+    rect(mut pixels,area.x.to_i64(),area.y.to_i64(),area.w.to_i64(),area.h.to_i64(),color)
 }
 
-priv fn gradient(mut p:Vec<u8>, r:ui.Rect, a:u64, b:u64) {
-    for j in 0i64..r.h.to_i64() {
-        rect(mut p,r.x.to_i64(),r.y.to_i64()+j,r.w.to_i64(),1,color_at(a,b,j.to_f32()/r.h))
+priv fn gradient(mut pixels:Vec<u8>, area:ui.Rect, top:u64, bottom:u64) {
+    for row in 0i64..area.h.to_i64() {
+        rect(mut pixels,area.x.to_i64(),area.y.to_i64()+row,area.w.to_i64(),1,color_at(top,bottom,row.to_f32()/area.h))
     }
 }
 
-priv fn line(mut p:Vec<u8>, x:i64,y:i64,u:i64,v:i64,size:i64,c:u64) {
-    let dx = u-x
-    let dy = v-y
-    let n = std.num.max(std.num.max(dx,-dx),std.num.max(dy,-dy))
-    if n == 0 { rect(mut p,x,y,size,size,c); return }
-    for i in 0i64..=n {
-        rect(mut p,x+dx*i/n,y+dy*i/n,size,size,c)
+priv fn line(mut pixels:Vec<u8>, x:i64,y:i64,end_x:i64,end_y:i64,size:i64,color:u64) {
+    let dx = end_x-x
+    let dy = end_y-y
+    let steps = std.num.max(std.num.max(dx,-dx),std.num.max(dy,-dy))
+    if steps == 0 { rect(mut pixels,x,y,size,size,color); return }
+    for index in 0i64..=steps {
+        rect(mut pixels,x+dx*index/steps,y+dy*index/steps,size,size,color)
     }
 }
 
-priv fn diamond(mut p:Vec<u8>, x:i64,y:i64,r:i64,c:u64) {
-    for j in 0i64..=r {
-        rect(mut p,x-r+j,y-j,(r-j)*2+1,1,c)
-        rect(mut p,x-r+j,y+j,(r-j)*2+1,1,c)
+priv fn diamond(mut pixels:Vec<u8>, x:i64,y:i64,radius:i64,color:u64) {
+    for inner in 0i64..=radius {
+        rect(mut pixels,x-radius+inner,y-inner,(radius-inner)*2+1,1,color)
+        rect(mut pixels,x-radius+inner,y+inner,(radius-inner)*2+1,1,color)
     }
 }
 
-priv fn oval(mut p:Vec<u8>, x:i64,y:i64,rx:i64,ry:i64,c:u64,alpha:u64) {
+priv fn oval(mut pixels:Vec<u8>, x:i64,y:i64,rx:i64,ry:i64,color:u64,alpha:u64) {
     if ry < 1 { return }
-    for j in -ry..=ry {
-        let w = std.u64.isqrt(((ry*ry-j*j)*rx*rx).to_u64()).to_i64()/ry
-        veil(mut p,x-w,y+j,2*w+1,1,c,alpha)
+    for inner in -ry..=ry {
+        let wide = std.u64.isqrt(((ry*ry-inner*inner)*rx*rx).to_u64()).to_i64()/ry
+        veil(mut pixels,x-wide,y+inner,2*wide+1,1,color,alpha)
     }
 }
 
-priv fn ring(mut p:Vec<u8>,x:i64,y:i64,rx:i64,ry:i64,s:i64,c:u64) {
-    for i in 0i64..=rx {
-        let h = std.u64.isqrt(((rx*rx-i*i)*ry*ry).to_u64()).to_i64()/rx
+priv fn ring(mut pixels:Vec<u8>,x:i64,y:i64,rx:i64,ry:i64,size:i64,color:u64) {
+    for index in 0i64..=rx {
+        let high = std.u64.isqrt(((rx*rx-index*index)*ry*ry).to_u64()).to_i64()/rx
         for sign in [-1i64,1i64] {
-            rect(mut p,x+sign*i,y-h,s,s,c)
-            rect(mut p,x+sign*i,y+h,s,s,c)
+            rect(mut pixels,x+sign*index,y-high,size,size,color)
+            rect(mut pixels,x+sign*index,y+high,size,size,color)
         }
     }
-    for j in -ry..=ry {
-        let w = std.u64.isqrt(((ry*ry-j*j)*rx*rx).to_u64()).to_i64()/ry
-        rect(mut p,x-w,y+j,s,s,c)
-        rect(mut p,x+w,y+j,s,s,c)
+    for inner in -ry..=ry {
+        let wide = std.u64.isqrt(((ry*ry-inner*inner)*rx*rx).to_u64()).to_i64()/ry
+        rect(mut pixels,x-wide,y+inner,size,size,color)
+        rect(mut pixels,x+wide,y+inner,size,size,color)
     }
 }
 
-priv fn glint(mut p:Vec<u8>, x:i64,y:i64,r:i64,c:u64) {
-    rect(mut p,x-r,y,r*2+1,1,c)
-    rect(mut p,x,y-r,1,2*r+1,c)
-    diamond(mut p,x,y,r/3,c)
+priv fn glint(mut pixels:Vec<u8>, x:i64,y:i64,radius:i64,color:u64) {
+    rect(mut pixels,x-radius,y,radius*2+1,1,color)
+    rect(mut pixels,x,y-radius,1,2*radius+1,color)
+    diamond(mut pixels,x,y,radius/3,color)
 }
 
 // Font indices 0/1 body, 2 class names, 3/4/5 display. ASCII glyphs have
 // variable advance. Alpha comes from the embedded font coverage atlas.
-priv fn digits(s:str,at:u64,n:u64) -> u64 {
-    let v = 0u64
-    for j in at..at+n { v = v*10+s.byte(j).to_u64()-48 }
-    v
+priv fn digits(glyphs:str,at:u64,count:u64) -> u64 {
+    let value = 0u64
+    for inner in at..at+count { value = value*10+glyphs.byte(inner).to_u64()-48 }
+    value
 }
 
 priv fn atlas(face:u64) -> str {
@@ -139,44 +139,44 @@ priv fn height(face:u64) -> i64 {
 }
 
 priv fn width(text:str,face:u64,tracking:i64) -> i64 {
-    let s = atlas(face)
-    let w = 0i64
-    for j in 0..text.len() {
-        let b = text.byte(j).to_u64()
-        if b >= 32 && b <= 126 { w += digits(s,(b-32)*10+8,2).to_i64()+tracking }
+    let glyphs = atlas(face)
+    let wide = 0i64
+    for inner in 0..text.len() {
+        let code = text.byte(inner).to_u64()
+        if code >= 32 && code <= 126 { wide += digits(glyphs,(code-32)*10+8,2).to_i64()+tracking }
     }
-    std.num.max(0i64,w-tracking)
+    std.num.max(0i64,wide-tracking)
 }
 
-priv fn lettering(mut p:Vec<u8>,x:i64,y:i64,text:str,face:u64,c:u64,tracking:i64) {
-    let s = atlas(face)
-    let h = height(face)
+priv fn lettering(mut pixels:Vec<u8>,x:i64,y:i64,text:str,face:u64,color:u64,tracking:i64) {
+    let glyphs = atlas(face)
+    let high = height(face)
     let cursor = x
-    for j in 0..text.len() {
-        let b = text.byte(j).to_u64()
-        if b < 32 || b > 126 { continue }
-        let base = (b-32)*10
-        let off = 950+digits(s,base,6)
-        let w = digits(s,base+6,2).to_i64()
-        for row in 0i64..h {
-            let at = off+(row*w).to_u64()
-            let ink = if face == 4 && c == GOLD {
+    for inner in 0..text.len() {
+        let code = text.byte(inner).to_u64()
+        if code < 32 || code > 126 { continue }
+        let base = (code-32)*10
+        let off = 950+digits(glyphs,base,6)
+        let wide = digits(glyphs,base+6,2).to_i64()
+        for row in 0i64..high {
+            let at = off+(row*wide).to_u64()
+            let ink = if face == 4 && color == GOLD {
                 if row < 48 { color_at(0xfff6d5,0xffdb92,row.to_f32()/48.0) }
                 else { color_at(0xd8924e,0xffedb5,(row-48).to_f32()/40.0) }
-            } else { c }
-            for i in 0i64..w {
-                let coverage = s.byte(at+i.to_u64()).to_u64()-65
-                if coverage > 0 { veil(mut p,cursor+i,y+row,1,1,ink,coverage*18) }
+            } else { color }
+            for index in 0i64..wide {
+                let coverage = glyphs.byte(at+index.to_u64()).to_u64()-65
+                if coverage > 0 { veil(mut pixels,cursor+index,y+row,1,1,ink,coverage*18) }
             }
         }
-        cursor += digits(s,base+8,2).to_i64()+tracking
+        cursor += digits(glyphs,base+8,2).to_i64()+tracking
     }
 }
 
-priv fn label(mut p:Vec<u8>,x:i64,y:i64,text:str,face:u64,c:u64) {
-    lettering(mut p,x,y,text,face,c,0)
+priv fn label(mut pixels:Vec<u8>,x:i64,y:i64,text:str,face:u64,color:u64) {
+    lettering(mut pixels,x,y,text,face,color,0)
 }
 
-priv fn center(mut p:Vec<u8>,x:i64,y:i64,text:str,face:u64,c:u64,tracking:i64) {
-    lettering(mut p,x-width(text,face,tracking)/2,y,text,face,c,tracking)
+priv fn center(mut pixels:Vec<u8>,x:i64,y:i64,text:str,face:u64,color:u64,tracking:i64) {
+    lettering(mut pixels,x-width(text,face,tracking)/2,y,text,face,color,tracking)
 }

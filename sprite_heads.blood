@@ -2,12 +2,12 @@ namespace isoria
 
 // Each mask has a solid base. The turned face, visor and hair are
 // layered over it. The same head art is used for the party portraits.
-priv fn head(mut p:Vec<u8>,d:Doll) {
-    let s = d.side
-    let y = d.lift - 30
-    match d.id {
+priv fn head(mut pixels:Vec<u8>,doll:Doll) {
+    let side = doll.side
+    let y = doll.lift - 30
+    match doll.id {
         0 => {
-            stamp(mut p,d,-9,y,"""
+            stamp(mut pixels,doll,-9,y,"""
 ......kkkkkk......
 ....kkhhhhsskk....
 ...kwhhhhssmsmk...
@@ -26,8 +26,8 @@ priv fn head(mut p:Vec<u8>,d:Doll) {
 ....kknnnnnnkk....
 ......kkkkkk......
 """)
-            if !d.back {
-                stamp(mut p,d,-6+s,y+3,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-6+side,y+3,"""
 .....ksk.....
 .....khk.....
 .....khk.....
@@ -44,7 +44,7 @@ ksmmkhskmmnnk
 .....kk......
 """)
             }
-            stamp(mut p,d,-9+s,y-3,"""
+            stamp(mut pixels,doll,-9+side,y-3,"""
 ....kkkkkkk
 ..kkrrrrrvvk
 .krrffffrvvtk
@@ -56,7 +56,7 @@ kk.......kkk
 """)
         }
         1 => {
-            stamp(mut p,d,-9,y,"""
+            stamp(mut pixels,doll,-9,y,"""
 ........kkk.......
 ......kk444kk.....
 ....kk4333332kk...
@@ -76,8 +76,8 @@ k2211111112111nnnk
 ..kknnnnnnnnnnkk..
 ....kkkkkkkkkk....
 """)
-            if !d.back {
-                stamp(mut p,d,-7+s,y+3,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-7+side,y+3,"""
 ......gy......
 ....ygookg....
 ...gokkkkbg...
@@ -93,7 +93,7 @@ kbk.kdaadk.kbk
 kk...kkkk...kk
 """)
             }
-            stamp(mut p,d,-10,y+6,"""
+            stamp(mut pixels,doll,-10,y+6,"""
 kk..k
 khkkwk
 kwwhhk
@@ -104,7 +104,7 @@ kwwhhk
 """)
         }
         2 => {
-            stamp(mut p,d,-8,y+5,"""
+            stamp(mut pixels,doll,-8,y+5,"""
 ...kkkkkkkkkk...
 ..kswhhhhhhsmk..
 .kkhhhssssssmkk.
@@ -120,8 +120,8 @@ khsnhmmhssmnnk..
 ..kkksmmnnk.....
 ....kkkkkk......
 """)
-            if !d.back {
-                stamp(mut p,d,-6+s,y+7,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-6+side,y+7,"""
 .kkssmmssmk.
 .khsmsnsmhk.
 khscwnnwcmsk
@@ -136,7 +136,7 @@ kkhhsksmhskk
 ....knk.....
 """)
             }
-            stamp(mut p,d,-11,y-3,"""
+            stamp(mut pixels,doll,-11,y-3,"""
 ...........kkkkkkk
 .........kk4322221k
 ........k43332221kkk
@@ -155,7 +155,7 @@ k222222222koobk11111nk
 """)
         }
         3 => {
-            stamp(mut p,d,-9,y,"""
+            stamp(mut pixels,doll,-9,y,"""
 .....kkkkkkkk.....
 ....kwwwwwwhhk....
 ...kwwwwwwwhhsk...
@@ -175,8 +175,8 @@ khssmshhssmmnsmmmk
 ksmkkmssmmnnnmnkk
 kk...kkkkkkkkkk
 """)
-            if !d.back {
-                stamp(mut p,d,-7+s,y+2,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-7+side,y+2,"""
 ......oo
 .....ogyo
 ..ggggyygggg
@@ -194,7 +194,7 @@ khmk.kddk.knmk
 ksk...kk...kmk
 """)
             }
-            stamp(mut p,d,-8,y-2,"""
+            stamp(mut pixels,doll,-8,y-2,"""
 ...ogyyyyyygo...
 .ggygggooogoyog.
 ygo..........obo
@@ -203,7 +203,7 @@ ygo..........obo
 """)
         }
         4 => {
-            stamp(mut p,d,-9,y+1,"""
+            stamp(mut pixels,doll,-9,y+1,"""
 ......kkkkkk......
 ....kkwwwwhhkk....
 ...kgwwwhhhsmmk...
@@ -222,8 +222,8 @@ khsnkgobbbbobknmsk
 .....kkmnnnmkk....
 .......kkkkk......
 """)
-            if !d.back {
-                stamp(mut p,d,-6+s,y+2,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-6+side,y+2,"""
 .....kggk.....
 .....kygk.....
 .ggo.okko.ogg.
@@ -240,7 +240,7 @@ khsnkgobbbbobknmsk
 ....kkkkkk....
 """)
             }
-            stamp(mut p,d,-11,y,"""
+            stamp(mut pixels,doll,-11,y,"""
 k....................k
 kwk................kwk
 kwhk..............khwk
@@ -254,7 +254,7 @@ ksshsk..........kshssk
 """)
         }
         5 => {
-            stamp(mut p,d,-9,y,"""
+            stamp(mut pixels,doll,-9,y,"""
 .......kkkk.......
 .....kk4344kk.....
 ...kk33322222kk...
@@ -275,8 +275,8 @@ k11nk..kkkkk..kknk
 knkk............kk
 kk
 """)
-            if !d.back {
-                stamp(mut p,d,-6+s,y+4,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-6+side,y+4,"""
 .gg...g...gg.
 ..ogygygygo..
 ..koggcggok..
@@ -294,7 +294,7 @@ ksnk......kmk
 kmk........kk
 """)
             }
-            stamp(mut p,d,-11,y-2,"""
+            stamp(mut pixels,doll,-11,y-2,"""
 ...k..............k
 ..k4k............k4k
 ..k3k............k3k
@@ -307,7 +307,7 @@ kck43k..........k34kck
 """)
         }
         6 => {
-            stamp(mut p,d,-9,y+3,"""
+            stamp(mut pixels,doll,-9,y+3,"""
 ......kkkkkk......
 ....kkooogookk....
 ...koggggggoook...
@@ -324,8 +324,8 @@ kobgooogbbogbbobok
 ..kbbbkbbkbkkbbk..
 ..kkkkk.k.k.kkkk..
 """)
-            if !d.back {
-                stamp(mut p,d,-6+s,y+7,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-6+side,y+7,"""
 ...kkkkkk...
 .kooooggokkk
 kgggobggookk
@@ -338,7 +338,7 @@ kbogkdaakbok
 .kbokkkk.kk
 """)
             }
-            stamp(mut p,d,-10,y,"""
+            stamp(mut pixels,doll,-10,y,"""
 .....kkkkkkkkk
 ...kk444433332kk
 ..k4333333322222k
@@ -351,7 +351,7 @@ k22223333gggggggook
 .kk..kk22222111kkk
 .......kkkkkkkk
 """)
-            stamp(mut p,d,-10,y-3,"""
+            stamp(mut pixels,doll,-10,y-3,"""
 .kk
 .kwk
 .khsk
@@ -367,7 +367,7 @@ kkhhhk
 """)
         }
         7 => {
-            stamp(mut p,d,-8,y+2,"""
+            stamp(mut pixels,doll,-8,y+2,"""
 ......kkkkk
 ....kkggggokk
 ...kgygobbbobk
@@ -384,8 +384,8 @@ kkhhhk
 ....knmnnnknk
 .....kkkkkkk
 """)
-            if !d.back {
-                stamp(mut p,d,-6+s,y+7,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-6+side,y+7,"""
 ooboooooooob
 .kshhhhssmk
 kshhwhhsshsk
@@ -400,7 +400,7 @@ ksmrksmkrmmk
 ...kkkkkk...
 """)
             }
-            stamp(mut p,d,-10,y,"""
+            stamp(mut pixels,doll,-10,y,"""
 ..k..............k
 .khk............khk
 .kgk............kgk
@@ -414,7 +414,7 @@ kboobk........kboobk
 """)
         }
         8 => {
-            stamp(mut p,d,-9,y-1,"""
+            stamp(mut pixels,doll,-9,y-1,"""
 ........kkk.......
 .......k434k......
 ......k43332k.....
@@ -436,8 +436,8 @@ k1tttttttttttttttk
 kkktttttttttttkkk
 ...kkkkkkkkkkk
 """)
-            if !d.back {
-                stamp(mut p,d,-7+s,y+4,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-7+side,y+4,"""
 ......gg
 .....gogg
 ....ggkbog
@@ -456,7 +456,7 @@ bokkkkookkkkob
             }
         }
         _ => {
-            stamp(mut p,d,-10,y+1,"""
+            stamp(mut pixels,doll,-10,y+1,"""
 .......kkkkkk
 .....kk443333kk
 ....k4333322222k
@@ -474,8 +474,8 @@ k322222112211111111k
 ....knnnnnnnnnnk
 .....kkkkkkkkkk
 """)
-            if !d.back {
-                stamp(mut p,d,-7+s,y+5,"""
+            if !doll.back {
+                stamp(mut pixels,doll,-7+side,y+5,"""
 ..kk44kk4344kk
 .k433334433332k
 k3333333322222k
@@ -492,7 +492,7 @@ ksh333oo3332hmk
 ....kkkkkkk
 """)
             }
-            stamp(mut p,d,-11,y-2,"""
+            stamp(mut pixels,doll,-11,y-2,"""
 .k..................k
 kwk................kwk
 khk................khk
